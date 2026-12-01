@@ -1,0 +1,8 @@
+node_modules/
+dist/
+src/generated/
+storage/
+.env
+.certs/
+*.log
+import/

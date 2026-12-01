@@ -1,0 +1,2944 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/auth/register": {
+      "post": {
+        "description": "Envia um link de confirmação. O login só funciona depois de confirmar o e-mail.",
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "E-mail já cadastrado."
+          }
+        },
+        "summary": "Criar conta",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "description": "Abre uma sessão e devolve access token + refresh token.",
+        "operationId": "AuthController_login",
+        "parameters": [
+          {
+            "name": "user-agent",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "E-mail ou senha incorretos."
+          },
+          "403": {
+            "description": "E-mail ainda não confirmado."
+          }
+        },
+        "summary": "Entrar",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "description": "Troca o refresh token por um novo par. O anterior deixa de valer; reapresentá-lo depois da tolerância encerra a sessão.",
+        "operationId": "AuthController_refresh",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPairDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh token inválido, expirado ou reutilizado."
+          }
+        },
+        "summary": "Renovar tokens",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "description": "Encerra a sessão dona do refresh token. Funciona mesmo com o access token vencido.",
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Sair",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/logout-all": {
+      "post": {
+        "operationId": "AuthController_logoutAll",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Sair de todos os aparelhos",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "description": "Use `role === \"admin\"` para mostrar atalhos do painel.",
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dados da conta",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "operationId": "AuthController_listSessions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Aparelhos conectados",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "AuthController_revokeSession",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desconectar um aparelho",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "operationId": "AuthController_verifyEmail",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Confirmar e-mail",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "operationId": "AuthController_resendVerification",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reenviar confirmação de e-mail",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "description": "A resposta é a mesma exista ou não a conta.",
+        "operationId": "AuthController_forgotPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pedir nova senha",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "description": "Encerra todas as sessões da conta.",
+        "operationId": "AuthController_resetPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Definir nova senha",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "description": "Mantém a sessão atual e encerra as demais.",
+        "operationId": "AuthController_changePassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Trocar senha",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/posts": {
+      "get": {
+        "description": "Do mais recente para o mais antigo.",
+        "operationId": "PostsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PostDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Listar artigos publicados",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/posts/{slug}": {
+      "get": {
+        "operationId": "PostsController_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não existe ou não está publicado."
+          }
+        },
+        "summary": "Ler um artigo",
+        "tags": [
+          "Blog"
+        ]
+      }
+    },
+    "/admin/posts": {
+      "get": {
+        "operationId": "AdminPostsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminPostDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar todos os artigos (inclui rascunhos)",
+        "tags": [
+          "Admin · Blog"
+        ]
+      },
+      "post": {
+        "operationId": "AdminPostsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePostInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar artigo",
+        "tags": [
+          "Admin · Blog"
+        ]
+      }
+    },
+    "/admin/posts/{id}": {
+      "patch": {
+        "operationId": "AdminPostsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePostInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPostDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar artigo",
+        "tags": [
+          "Admin · Blog"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminPostsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Excluir artigo",
+        "tags": [
+          "Admin · Blog"
+        ]
+      }
+    },
+    "/catalog": {
+      "get": {
+        "operationId": "CatalogController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "E-books à venda e configurações da loja",
+        "tags": [
+          "Loja"
+        ]
+      }
+    },
+    "/admin/ebooks": {
+      "get": {
+        "operationId": "AdminCatalogController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminEbookDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar todos os e-books",
+        "tags": [
+          "Admin · Loja"
+        ]
+      },
+      "post": {
+        "description": "Nasce fora de venda. Envie o PDF e depois ative.",
+        "operationId": "AdminCatalogController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEbookInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEbookDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar e-book",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/admin/ebooks/{id}": {
+      "patch": {
+        "operationId": "AdminCatalogController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEbookInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEbookDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          },
+          "409": {
+            "description": "Slug em uso ou tentativa de ativar sem PDF."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar e-book",
+        "tags": [
+          "Admin · Loja"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminCatalogController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          },
+          "409": {
+            "description": "Já existe pedido com este e-book; desative-o em vez de excluir."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Excluir e-book nunca vendido",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/admin/ebooks/{id}/pdf": {
+      "put": {
+        "description": "Até 60 MB. Quem já comprou passa a baixar a versão nova.",
+        "operationId": "AdminCatalogController_uploadPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEbookDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Enviar ou trocar o PDF",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/admin/settings": {
+      "get": {
+        "operationId": "AdminCatalogController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Configurações da loja",
+        "tags": [
+          "Admin · Loja"
+        ]
+      },
+      "patch": {
+        "operationId": "AdminCatalogController_updateSettings",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreSettingsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar configurações da loja",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/media/{path}": {
+      "get": {
+        "operationId": "MediaController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Conteúdo da imagem."
+          }
+        },
+        "summary": "Imagem pública",
+        "tags": [
+          "Mídia"
+        ]
+      }
+    },
+    "/admin/media": {
+      "post": {
+        "description": "JPG, PNG ou WebP de até 8 MB.",
+        "operationId": "MediaController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Enviar imagem",
+        "tags": [
+          "Mídia"
+        ]
+      }
+    },
+    "/checkout": {
+      "post": {
+        "description": "Cria o pedido e a página de pagamento do Mercado Pago.",
+        "operationId": "OrdersController_checkout",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "404": {
+            "description": "Produto indisponível."
+          },
+          "409": {
+            "description": "A cliente já tem o produto."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Iniciar compra",
+        "tags": [
+          "Compra"
+        ]
+      }
+    },
+    "/checkout/return": {
+      "get": {
+        "description": "Redireciona para o app (deep link) ou site.",
+        "operationId": "OrdersController_return",
+        "parameters": [
+          {
+            "name": "pedido",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Retorno do Mercado Pago",
+        "tags": [
+          "Compra"
+        ]
+      }
+    },
+    "/orders/{id}/sync": {
+      "post": {
+        "description": "Pública: o ID do pedido é imprevisível e a resposta não traz dados pessoais.",
+        "operationId": "OrdersController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderSyncDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Conferir o pagamento",
+        "tags": [
+          "Compra"
+        ]
+      }
+    },
+    "/webhooks/mercadopago": {
+      "post": {
+        "description": "Só aceita chamadas com assinatura HMAC válida.",
+        "operationId": "WebhooksController_mercadoPago",
+        "parameters": [
+          {
+            "name": "data.id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Assinatura inválida."
+          }
+        },
+        "summary": "Notificação do Mercado Pago",
+        "tags": [
+          "Compra"
+        ]
+      }
+    },
+    "/admin/orders": {
+      "get": {
+        "operationId": "AdminOrdersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "object"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "object"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "cancelled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrdersDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar pedidos",
+        "tags": [
+          "Admin · Vendas"
+        ]
+      }
+    },
+    "/me/library": {
+      "get": {
+        "operationId": "DeliveryController_myLibrary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "E-books e pedidos da cliente",
+        "tags": [
+          "Minhas compras"
+        ]
+      }
+    },
+    "/purchases/{id}/resend": {
+      "post": {
+        "description": "Até 3 por e-book por dia (fuso de São Paulo). No limite, responde 200 com `sent: false`.",
+        "operationId": "DeliveryController_resend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResendResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "404": {
+            "description": "Não existe ou é de outra pessoa."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reenviar o PDF",
+        "tags": [
+          "Minhas compras"
+        ]
+      }
+    },
+    "/purchases/{id}/confirm": {
+      "post": {
+        "operationId": "DeliveryController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "404": {
+            "description": "Não existe ou é de outra pessoa."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar que recebeu o PDF",
+        "tags": [
+          "Minhas compras"
+        ]
+      }
+    },
+    "/downloads/{token}": {
+      "get": {
+        "operationId": "DeliveryController_download",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Arquivo PDF."
+          }
+        },
+        "summary": "Baixar o PDF pelo link do e-mail",
+        "tags": [
+          "Minhas compras"
+        ]
+      }
+    },
+    "/admin/purchases": {
+      "get": {
+        "operationId": "AdminPurchasesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "object"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "object"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "sent",
+                "failed",
+                "confirmed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPurchasesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar entregas",
+        "tags": [
+          "Admin · Vendas"
+        ]
+      }
+    },
+    "/admin/purchases/{id}/resend": {
+      "post": {
+        "operationId": "AdminPurchasesController_resend",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendResultDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reenviar o PDF (sem limite diário)",
+        "tags": [
+          "Admin · Vendas"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "status": "ok"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Banco fora do ar."
+          }
+        },
+        "summary": "Saúde da API e do banco",
+        "tags": [
+          "Sistema"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Nutri Lorena Mendes — API",
+    "description": "API da loja de e-books e do blog da Nutri Lorena Mendes.\n\n**Autenticação:** `POST /auth/login` devolve um access token (15 min) e um refresh token. Envie o primeiro em\n`Authorization: Bearer <token>` e use `POST /auth/refresh` para renovar. Toda rota exige login, exceto as públicas\n(sem cadeado). As rotas **Admin** exigem o papel `admin`.\n\n**Erros:** `{ statusCode, message, error }`, com `message` (texto ou lista) pronta para mostrar na tela.\n\n**Formato:** JSON em camelCase, datas ISO 8601 em UTC, valores em reais.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "RegisterInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "cliente@exemplo.com"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          },
+          "fullName": {
+            "type": "string",
+            "example": "Maria Silva"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "fullName"
+        ]
+      },
+      "MessageDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "LoginInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "cliente@exemplo.com"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "UserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "admin"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "fullName",
+          "role"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "JWT para o header Authorization."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Guarde em armazenamento seguro e substitua a cada renovação."
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900,
+            "description": "Validade do access token, em segundos."
+          },
+          "tokenType": {
+            "type": "string",
+            "example": "Bearer"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDto"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "tokenType",
+          "user"
+        ]
+      },
+      "RefreshInput": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "description": "Refresh token mais recente. Cada um vale para uma única troca."
+          }
+        },
+        "required": [
+          "refreshToken"
+        ]
+      },
+      "TokenPairDto": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "description": "JWT para o header Authorization."
+          },
+          "refreshToken": {
+            "type": "string",
+            "description": "Guarde em armazenamento seguro e substitua a cada renovação."
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 900,
+            "description": "Validade do access token, em segundos."
+          },
+          "tokenType": {
+            "type": "string",
+            "example": "Bearer"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "tokenType"
+        ]
+      },
+      "SessionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userAgent": {
+            "type": "string",
+            "nullable": true
+          },
+          "ip": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "É a sessão que fez esta chamada."
+          }
+        },
+        "required": [
+          "id",
+          "userAgent",
+          "ip",
+          "createdAt",
+          "lastUsedAt",
+          "current"
+        ]
+      },
+      "TokenInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token recebido por e-mail."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "EmailInput": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "cliente@exemplo.com"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "ResetPasswordInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token recebido por e-mail."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "ChangePasswordInput": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
+      },
+      "PostDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Alimentação",
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl"
+          },
+          "readMinutes": {
+            "type": "number"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto do editor: \"## \" subtítulo, \"> \" citação, \"- \" lista, linha em branco separa parágrafos."
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "excerpt",
+          "category",
+          "image",
+          "readMinutes",
+          "publishedAt",
+          "body"
+        ]
+      },
+      "AdminPostDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Alimentação",
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl"
+          },
+          "readMinutes": {
+            "type": "number"
+          },
+          "publishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Texto do editor: \"## \" subtítulo, \"> \" citação, \"- \" lista, linha em branco separa parágrafos."
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "excerpt",
+          "category",
+          "image",
+          "readMinutes",
+          "publishedAt",
+          "body",
+          "published",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreatePostInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "receitas-fit"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "excerpt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Alimentação",
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl",
+            "description": "Chave embutida do app, \"media/<caminho>\" ou URL https."
+          },
+          "readMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "published": {
+            "type": "boolean",
+            "default": false
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "excerpt",
+          "category",
+          "image",
+          "readMinutes",
+          "body"
+        ]
+      },
+      "UpdatePostInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "receitas-fit"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "excerpt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Alimentação",
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl",
+            "description": "Chave embutida do app, \"media/<caminho>\" ou URL https."
+          },
+          "readMinutes": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "published": {
+            "type": "boolean",
+            "default": false
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EbookDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "example": 49.9
+          },
+          "oldPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "pages": {
+            "type": "number"
+          },
+          "recipes": {
+            "type": "number",
+            "nullable": true
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forWho": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "subtitle",
+          "category",
+          "image",
+          "price",
+          "oldPrice",
+          "pages",
+          "recipes",
+          "badge",
+          "description",
+          "includes",
+          "forWho"
+        ]
+      },
+      "StoreSettingsDto": {
+        "type": "object",
+        "properties": {
+          "bundleTitle": {
+            "type": "string"
+          },
+          "bundleDescription": {
+            "type": "string"
+          },
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleActive": {
+            "type": "boolean"
+          },
+          "supportEmail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundleTitle",
+          "bundleDescription",
+          "bundlePrice",
+          "bundleActive",
+          "supportEmail"
+        ]
+      },
+      "CatalogDto": {
+        "type": "object",
+        "properties": {
+          "ebooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EbookDto"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/StoreSettingsDto"
+          }
+        },
+        "required": [
+          "ebooks",
+          "settings"
+        ]
+      },
+      "AdminEbookDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "example": 49.9
+          },
+          "oldPrice": {
+            "type": "number",
+            "nullable": true
+          },
+          "pages": {
+            "type": "number"
+          },
+          "recipes": {
+            "type": "number",
+            "nullable": true
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forWho": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "description": "À venda. Só é aceito com PDF enviado."
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "hasPdf": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "subtitle",
+          "category",
+          "image",
+          "price",
+          "oldPrice",
+          "pages",
+          "recipes",
+          "badge",
+          "description",
+          "includes",
+          "forWho",
+          "active",
+          "sortOrder",
+          "hasPdf",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateEbookInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "receitas-fit"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subtitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl",
+            "description": "Chave embutida do app, \"media/<caminho>\" ou URL https."
+          },
+          "price": {
+            "type": "number",
+            "example": 49.9,
+            "minimum": 0.01
+          },
+          "oldPrice": {
+            "type": "number",
+            "nullable": true,
+            "example": 49.9,
+            "minimum": 0.01
+          },
+          "pages": {
+            "type": "number",
+            "minimum": 1
+          },
+          "recipes": {
+            "type": "number",
+            "nullable": true
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forWho": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sortOrder": {
+            "type": "number",
+            "default": 0
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "subtitle",
+          "category",
+          "image",
+          "price",
+          "pages",
+          "description",
+          "includes",
+          "forWho"
+        ]
+      },
+      "UpdateEbookInput": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "receitas-fit"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "subtitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Receitas",
+              "Fitness",
+              "Bem-estar"
+            ]
+          },
+          "image": {
+            "type": "string",
+            "example": "bowl",
+            "description": "Chave embutida do app, \"media/<caminho>\" ou URL https."
+          },
+          "price": {
+            "type": "number",
+            "example": 49.9,
+            "minimum": 0.01
+          },
+          "oldPrice": {
+            "type": "number",
+            "nullable": true,
+            "example": 49.9,
+            "minimum": 0.01
+          },
+          "pages": {
+            "type": "number",
+            "minimum": 1
+          },
+          "recipes": {
+            "type": "number",
+            "nullable": true
+          },
+          "badge": {
+            "type": "string",
+            "nullable": true,
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "forWho": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sortOrder": {
+            "type": "number",
+            "default": 0
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Colocar à venda exige PDF enviado."
+          }
+        }
+      },
+      "UpdateSettingsInput": {
+        "type": "object",
+        "properties": {
+          "bundleTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "bundleDescription": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 2000
+          },
+          "bundlePrice": {
+            "type": "number",
+            "example": 49.9,
+            "minimum": 0
+          },
+          "bundleActive": {
+            "type": "boolean",
+            "description": "Ligar exige preço maior que zero."
+          },
+          "supportEmail": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "example": "media/6f0c….webp",
+            "description": "Use este valor no campo `image` de artigos e e-books."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "CheckoutInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ebook",
+              "bundle"
+            ]
+          },
+          "slug": {
+            "type": "string",
+            "description": "Obrigatório quando kind = \"ebook\"."
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "app",
+              "web"
+            ],
+            "default": "app",
+            "description": "Para onde voltar depois do pagamento."
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "CheckoutResultDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Página de pagamento do Mercado Pago."
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "url",
+          "orderId"
+        ]
+      },
+      "OrderSyncDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled",
+              "not_found"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ebook",
+              "bundle"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AdminOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ebook",
+              "bundle"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "test",
+              "production"
+            ]
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "customerEmail": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "amount",
+          "status",
+          "environment",
+          "customerName",
+          "customerEmail",
+          "paymentId",
+          "approvedAt",
+          "createdAt"
+        ]
+      },
+      "AdminOrdersDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "LibraryEbookDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "subtitle",
+          "image",
+          "category"
+        ]
+      },
+      "LibraryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "confirmed"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastSentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "purchasedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ebook": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryEbookDto"
+              }
+            ]
+          },
+          "resendsLeft": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "status",
+          "error",
+          "lastSentAt",
+          "confirmedAt",
+          "purchasedAt",
+          "ebook",
+          "resendsLeft"
+        ]
+      },
+      "LibraryOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "test",
+              "production"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "amount",
+          "status",
+          "createdAt",
+          "environment"
+        ]
+      },
+      "LibraryDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryItemDto"
+            }
+          },
+          "orders": {
+            "description": "Os 20 pedidos mais recentes.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryOrderDto"
+            }
+          },
+          "maxResends": {
+            "type": "number",
+            "example": 3
+          }
+        },
+        "required": [
+          "items",
+          "orders",
+          "maxResends"
+        ]
+      },
+      "ResendResultDto": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "left": {
+            "type": "number",
+            "description": "Reenvios que ainda restam hoje."
+          }
+        },
+        "required": [
+          "sent",
+          "error",
+          "left"
+        ]
+      },
+      "ConfirmDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "AdminPurchaseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ebookTitle": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sent",
+              "failed",
+              "confirmed"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastSentAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "confirmedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "revokedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Preenchido quando o pedido foi reembolsado."
+          },
+          "purchasedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ebookTitle",
+          "customerName",
+          "email",
+          "status",
+          "error",
+          "lastSentAt",
+          "confirmedAt",
+          "revokedAt",
+          "purchasedAt"
+        ]
+      },
+      "AdminPurchasesDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPurchaseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "SendResultDto": {
+        "type": "object",
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "sent",
+          "error"
+        ]
+      }
+    }
+  }
+}

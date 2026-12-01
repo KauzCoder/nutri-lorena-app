@@ -1,0 +1,11 @@
+node_modules
+dist
+src/generated
+storage
+.env
+.certs
+test
+docs
+*.md
+.git
+import

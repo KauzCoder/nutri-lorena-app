@@ -1,0 +1,282 @@
+// Modelo de dados da loja. Tabelas e colunas em snake_case (mesmos nomes que o app lia no
+// Supabase, para facilitar uma futura importação). Todos os IDs são UUID.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  customer
+  admin
+}
+
+enum UserTokenType {
+  verify_email
+  reset_password
+}
+
+enum OrderKind {
+  ebook
+  bundle
+}
+
+enum OrderStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+enum DeliveryStatus {
+  pending
+  sent
+  failed
+  confirmed
+}
+
+enum DeliveryAttemptKind {
+  initial
+  retry
+  resend
+  admin
+}
+
+/// Cliente ou administradora da loja.
+model User {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Sempre minúsculo e sem espaços (garantido por CHECK no banco).
+  email           String    @unique
+  fullName        String    @map("full_name")
+  /// Argon2id.
+  passwordHash    String    @map("password_hash")
+  role            Role      @default(customer)
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions  Session[]
+  tokens    UserToken[]
+  orders    Order[]
+  purchases Purchase[]
+
+  @@map("users")
+}
+
+/// Um login em um aparelho. Agrupa a "família" de refresh tokens.
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  userAgent  String?   @map("user_agent")
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  /// Limite absoluto: nem renovando a sessão passa daqui.
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Só o SHA-256 do token é guardado. `rotatedAt` preenchido = já foi trocado por outro.
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt DateTime? @map("rotated_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+/// Tokens de uso único enviados por e-mail (confirmação e redefinição de senha).
+model UserToken {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  type      UserTokenType
+  tokenHash String        @unique @map("token_hash")
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("user_tokens")
+}
+
+model Post {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug        String   @unique
+  title       String
+  excerpt     String
+  category    String
+  /// Chave embutida do app ("bowl"), "media/<caminho>" ou URL https.
+  image       String
+  readMinutes Int      @map("read_minutes")
+  body        String
+  published   Boolean  @default(false)
+  publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([published, publishedAt(sort: Desc)])
+  @@map("posts")
+}
+
+model Ebook {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug        String   @unique
+  title       String
+  subtitle    String
+  category    String
+  image       String
+  price       Decimal  @db.Decimal(10, 2)
+  oldPrice    Decimal? @map("old_price") @db.Decimal(10, 2)
+  pages       Int
+  recipes     Int?
+  badge       String?
+  description String
+  includes    String[] @default([])
+  forWho      String[] @default([]) @map("for_who")
+  active      Boolean  @default(false)
+  sortOrder   Int      @default(0) @map("sort_order")
+  /// Nome do PDF no armazenamento privado. Nunca sai na API pública.
+  pdfPath     String?  @map("pdf_path")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orderItems OrderItem[]
+  purchases  Purchase[]
+
+  @@index([active, sortOrder])
+  @@map("ebooks")
+}
+
+/// Linha única (id = 1), criada pela migração inicial.
+model StoreSettings {
+  id                Int      @id @default(1)
+  bundleTitle       String   @map("bundle_title")
+  bundleDescription String   @map("bundle_description")
+  bundlePrice       Decimal  @map("bundle_price") @db.Decimal(10, 2)
+  bundleActive      Boolean  @default(false) @map("bundle_active")
+  supportEmail      String   @map("support_email")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("store_settings")
+}
+
+/// Intenção de compra. O `id` vai ao Mercado Pago como external_reference.
+model Order {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  kind         OrderKind
+  title        String
+  /// Preço congelado no momento do pedido.
+  amount       Decimal     @db.Decimal(10, 2)
+  status       OrderStatus @default(pending)
+  /// "test" ou "production".
+  environment  String
+  platform     String      @default("app")
+  preferenceId String?     @map("preference_id")
+  paymentId    String?     @map("payment_id")
+  approvedAt   DateTime?   @map("approved_at") @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items     OrderItem[]
+  purchases Purchase[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+/// E-books cobertos pelo pedido (1 no avulso, todos os ativos no kit).
+model OrderItem {
+  orderId String @map("order_id") @db.Uuid
+  ebookId String @map("ebook_id") @db.Uuid
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ebook Ebook @relation(fields: [ebookId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, ebookId])
+  @@map("order_items")
+}
+
+/// Um e-book que a cliente possui e o estado da entrega por e-mail.
+model Purchase {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  ebookId        String         @map("ebook_id") @db.Uuid
+  orderId        String         @map("order_id") @db.Uuid
+  email          String
+  deliveryStatus DeliveryStatus @default(pending) @map("delivery_status")
+  deliveryError  String?        @map("delivery_error")
+  lastSentAt     DateTime?      @map("last_sent_at") @db.Timestamptz(3)
+  confirmedAt    DateTime?      @map("confirmed_at") @db.Timestamptz(3)
+  /// Reembolso: some da biblioteca e os links param de funcionar.
+  revokedAt      DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  /// Trava de envio automático (evita e-mail duplicado entre processos).
+  lockedUntil    DateTime?      @map("locked_until") @db.Timestamptz(3)
+  autoAttempts   Int            @default(0) @map("auto_attempts")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  ebook    Ebook             @relation(fields: [ebookId], references: [id], onDelete: Restrict)
+  order    Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  attempts DeliveryAttempt[]
+  links    DownloadLink[]
+
+  @@unique([userId, ebookId])
+  @@index([deliveryStatus])
+  @@index([orderId])
+  @@map("purchases")
+}
+
+/// Histórico de envios. `kind = resend` conta para o limite diário.
+model DeliveryAttempt {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseId String              @map("purchase_id") @db.Uuid
+  kind       DeliveryAttemptKind
+  success    Boolean?
+  error      String?
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId, kind, createdAt])
+  @@map("delivery_attempts")
+}
+
+/// Link de download do PDF (só o hash do token é guardado).
+model DownloadLink {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseId String   @map("purchase_id") @db.Uuid
+  tokenHash  String   @unique @map("token_hash")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  downloads  Int      @default(0)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
+  @@map("download_links")
+}

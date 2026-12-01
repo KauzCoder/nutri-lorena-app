@@ -1,0 +1,11 @@
+# Opcional: redes cujo certificado raiz só existe no Windows (erro UNABLE_TO_VERIFY_LEAF_SIGNATURE).
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/export-ca.ps1
+#   docker compose -f docker-compose.yml -f docker-compose.ca.yml up --build -d
+# O certificado é só um secret de build: não entra na imagem.
+services:
+  api:
+    build:
+      secrets: [npm_ca]
+secrets:
+  npm_ca:
+    file: ${NPM_CA_FILE:-./.certs/host-ca.pem}

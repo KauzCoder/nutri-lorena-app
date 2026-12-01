@@ -1,0 +1,55 @@
+# Infraestrutura: somente a API e o banco. O app Expo roda fora do Docker.
+name: nutri-lorena-app
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nutri}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env (npm run env:setup)}
+      POSTGRES_DB: ${POSTGRES_DB:-nutri}
+      TZ: UTC
+    ports:
+      # Só nesta máquina: o banco nunca fica exposto na rede.
+      - '127.0.0.1:${POSTGRES_PORT:-5434}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [internal]
+
+  api:
+    build:
+      context: .
+    image: nutri-lorena-app-api
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # Dentro da rede do Docker o banco é "db:5432", independente da porta publicada.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nutri}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-nutri}?schema=public
+      PORT: '3333'
+      STORAGE_DIR: /data/storage
+    ports:
+      - '${API_PORT:-3333}:3333'
+    volumes:
+      - storage-data:/data/storage
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    networks: [internal]
+
+volumes:
+  db-data:
+  storage-data:
+
+networks:
+  internal:

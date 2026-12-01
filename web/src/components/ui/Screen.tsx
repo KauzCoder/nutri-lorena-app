@@ -1,0 +1,33 @@
+import { forwardRef, type ReactNode } from "react";
+import { RefreshControl, ScrollView, View, type ScrollViewProps } from "react-native";
+import { colors } from "@/theme/tokens";
+
+type Props = ScrollViewProps & {
+  children: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  background?: string;
+  /** padding lateral (px-5 = 20) */
+  padded?: boolean;
+};
+
+/** Tela rolável com "puxar para atualizar" e largura máxima centralizada em tablets (max-w-6xl). */
+export const Screen = forwardRef<ScrollView, Props>(function Screen(
+  { children, refreshing = false, onRefresh, background = colors.background, padded = true, contentContainerStyle, ...rest },
+  ref,
+) {
+  return (
+    <ScrollView
+      ref={ref}
+      style={{ flex: 1, backgroundColor: background }}
+      contentContainerStyle={[{ paddingBottom: 48 }, contentContainerStyle]}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} /> : undefined
+      }
+      {...rest}
+    >
+      <View style={{ width: "100%", maxWidth: 1152, alignSelf: "center", paddingHorizontal: padded ? 20 : 0 }}>{children}</View>
+    </ScrollView>
+  );
+});

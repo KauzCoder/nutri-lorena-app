@@ -1,0 +1,43 @@
+import { ActivityIndicator, View } from "react-native";
+import { colors } from "@/theme/tokens";
+import { Button } from "./Button";
+import { Heading, T } from "./Typography";
+
+export function Loading({ dark }: { dark?: boolean }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, backgroundColor: dark ? colors.ink : colors.background }}>
+      <ActivityIndicator color={colors.primary} size="large" />
+    </View>
+  );
+}
+
+export function Message({ title, text, action, onAction }: { title: string; text?: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colors.background }}>
+      <Heading size={26} align="center">
+        {title}
+      </Heading>
+      {text && (
+        <T color={colors.mutedForeground} align="center" leading={1.5} style={{ marginTop: 10, maxWidth: 360 }}>
+          {text}
+        </T>
+      )}
+      {action && onAction && (
+        <Button style={{ marginTop: 22 }} onPress={onAction}>
+          {action}
+        </Button>
+      )}
+    </View>
+  );
+}
+
+export function ErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Message
+      title="Não foi possível carregar"
+      text="Confira sua conexão com a internet e tente de novo."
+      action="Tentar de novo"
+      onAction={onRetry}
+    />
+  );
+}

@@ -1,0 +1,51 @@
+import { Text, type TextProps, type TextStyle } from "react-native";
+import { colors, fonts } from "@/theme/tokens";
+
+type Weight = keyof typeof fonts;
+
+export type TProps = TextProps & {
+  size?: number;
+  weight?: Weight;
+  color?: string;
+  /** line-height relativo (1.5 = leading-relaxed) */
+  leading?: number;
+  align?: TextStyle["textAlign"];
+};
+
+/** Texto base com DM Sans (no Android, fontWeight não troca de arquivo de fonte: usamos a família certa). */
+export function T({ size = 15, weight = "regular", color = colors.foreground, leading, align, style, ...rest }: TProps) {
+  return (
+    <Text
+      {...rest}
+      style={[
+        { fontFamily: fonts[weight], fontSize: size, color, textAlign: align },
+        leading ? { lineHeight: Math.round(size * leading) } : null,
+        style,
+      ]}
+    />
+  );
+}
+
+/** Títulos com o letter-spacing -0.035em do site. */
+export function Heading({ size = 30, color = colors.foreground, style, ...rest }: TProps) {
+  return (
+    <T
+      weight="bold"
+      size={size}
+      color={color}
+      leading={1.1}
+      style={[{ letterSpacing: -0.035 * size }, style]}
+      accessibilityRole="header"
+      {...rest}
+    />
+  );
+}
+
+/** Utilitário .eyebrow do site: 12px, semibold, caixa alta, espaçado, cor highlight. */
+export function Eyebrow({ color = colors.highlight, style, children, ...rest }: TProps) {
+  return (
+    <T size={12} weight="semibold" color={color} style={[{ letterSpacing: 2.2, textTransform: "uppercase" }, style]} {...rest}>
+      {children}
+    </T>
+  );
+}
