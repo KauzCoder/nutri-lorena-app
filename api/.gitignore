@@ -1,7 +1,7 @@
 node_modules/
 dist/
 src/generated/
-storage/
+/storage/
 .env
 .certs/
 *.log
