@@ -205,6 +205,8 @@ test('anonimiza conta com pedidos, preserva a venda e impede excluir a última a
       userId: user.id,
       kind: 'ebook',
       title: ebook.title,
+      subtotal: 39.9,
+      discount: 0,
       amount: 39.9,
       status: 'approved',
       environment: 'test',

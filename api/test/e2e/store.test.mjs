@@ -151,7 +151,7 @@ test('compra completa: checkout → pagamento → e-mail → download → confir
   assert.deepEqual(await sync(started.body.orderId), { status: 'approved', title: 'Receitas Fit', kind: 'ebook' })
   const item = await api.eventually(async () => (await library(user)).items.find((i) => i.status === 'sent'))
   assert.equal(item.resendsLeft, 3)
-  assert.deepEqual(Object.keys(item), ['id', 'email', 'status', 'error', 'lastSentAt', 'confirmedAt', 'purchasedAt', 'ebook', 'resendsLeft'])
+  assert.deepEqual(Object.keys(item), ['id', 'email', 'status', 'error', 'lastSentAt', 'confirmedAt', 'purchasedAt', 'ebook', 'review', 'resendsLeft'])
 
   const link = new URL(api.mail.outbox.findLast((m) => m.to === user.email).button.url).pathname
   const pdf = await api.call('GET', link)
@@ -338,4 +338,80 @@ test('tarefa de conferência aprova pedido cujo webhook se perdeu', async () => 
   await api.prisma.order.update({ where: { id: body.orderId }, data: { createdAt: new Date(Date.now() - 10 * 60_000) } })
   await api.app.get(OrdersService).reconcilePending()
   assert.equal((await library(user)).items.length, 1)
+})
+
+test('avaliação: só a dona da compra aprovada envia; o público vê após aprovação', async () => {
+  const user = await api.customer()
+  const stranger = await api.customer()
+  const ebook = await newEbook()
+  const { item } = await buy(user, ebook)
+
+  assert.equal((await api.call('POST', `/purchases/${item.id}/review`, { token: stranger.token, body: { rating: 5, comment: 'Ótimo!' } })).status, 404)
+  const submitted = await api.call('POST', `/purchases/${item.id}/review`, { token: user.token, body: { rating: 5, comment: '  Ótimo!  ' } })
+  assert.equal(submitted.status, 201)
+  assert.equal(submitted.body.status, 'pending')
+  assert.equal(submitted.body.comment, 'Ótimo!')
+  assert.equal((await api.call('GET', `/ebooks/${ebook.slug}/reviews`)).body.total, 0)
+  assert.equal((await api.call('POST', `/purchases/${item.id}/review`, { token: user.token, body: { rating: 4, comment: 'Outra' } })).status, 409)
+
+  const adminReview = (await asAdmin('GET', '/admin/reviews?status=pending')).body.items[0]
+  assert.equal(adminReview.purchaseId, item.id)
+  assert.equal(adminReview.customerEmail, user.email)
+  assert.equal((await asAdmin('PATCH', `/admin/reviews/${submitted.body.id}`, { body: { status: 'approved' } })).status, 200)
+  const visible = await api.call('GET', `/ebooks/${ebook.slug}/reviews`)
+  assert.equal(visible.body.total, 1)
+  assert.equal(visible.body.averageRating, 5)
+  assert.equal(visible.body.items[0].comment, 'Ótimo!')
+})
+
+test('cupom: aplica desconto do servidor e só consome uso após pagamento aprovado', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { body: coupon } = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'desconto10', type: 'percentage', value: 10, maxUses: 1 },
+  })
+  const started = await checkout(user, { kind: 'ebook', slug: ebook.slug, couponCode: ' desconto10 ' })
+  assert.equal(started.status, 201)
+  const order = await api.prisma.order.findUniqueOrThrow({ where: { id: started.body.orderId } })
+  assert.equal(Number(order.subtotal), 49.9)
+  assert.equal(Number(order.discount), 4.99)
+  assert.equal(Number(order.amount), 44.91)
+  assert.equal(order.couponId, coupon.id)
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 0)
+
+  const preference = api.mp.preferences.at(-1)
+  assert.equal(preference.items[0].unit_price, 44.91)
+  assert.equal(preference.expires, true)
+  assert.ok(new Date(preference.expiration_date_to).getTime() - Date.now() <= 60 * 60_000)
+
+  pay(started.body.orderId, { transaction_amount: 44.91 })
+  assert.equal((await sync(started.body.orderId)).status, 'approved')
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 1)
+  await sync(started.body.orderId)
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 1)
+  assert.equal((await checkout(await api.customer(), { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 409)
+
+  const free = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'GRATIS100', type: 'percentage', value: 100 },
+  })
+  assert.equal(free.status, 201)
+  assert.equal((await checkout(await api.customer(), { kind: 'ebook', slug: ebook.slug, couponCode: free.body.code })).status, 409)
+})
+
+test('cupom: reserva concorrente expira junto com o checkout', async () => {
+  const ebook = await newEbook()
+  const firstUser = await api.customer()
+  const secondUser = await api.customer()
+  const { body: coupon } = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'LIMITE1', type: 'fixed', value: 5, maxUses: 1 },
+  })
+
+  const first = await checkout(firstUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })
+  assert.equal(first.status, 201)
+  assert.equal((await checkout(secondUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 409)
+  await api.prisma.couponUse.update({
+    where: { orderId: first.body.orderId },
+    data: { expiresAt: new Date(Date.now() - 1_000) },
+  })
+  assert.equal((await checkout(secondUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 201)
 })

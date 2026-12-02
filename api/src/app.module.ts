@@ -7,6 +7,7 @@ import { ApiExceptionFilter } from './common/exception.filter.js'
 import { MINUTE } from './common/time.js'
 import { EnvModule } from './config/env.module.js'
 import { Env } from './config/env.js'
+import { CouponsModule } from './coupons/coupons.module.js'
 import { DeliveryModule } from './delivery/delivery.module.js'
 import { HealthModule } from './health/health.module.js'
 import { JobsModule } from './jobs/jobs.module.js'
@@ -15,6 +16,7 @@ import { MediaModule } from './media/media.module.js'
 import { OrdersModule } from './orders/orders.module.js'
 import { PostsModule } from './posts/posts.module.js'
 import { PrismaModule } from './prisma/prisma.module.js'
+import { ReviewsModule } from './reviews/reviews.module.js'
 import { StorageModule } from './storage/storage.service.js'
 
 @Module({
@@ -34,9 +36,11 @@ import { StorageModule } from './storage/storage.service.js'
     AuthModule,
     PostsModule,
     CatalogModule,
+    CouponsModule,
     MediaModule,
     OrdersModule,
     DeliveryModule,
+    ReviewsModule,
     JobsModule,
     HealthModule,
   ],

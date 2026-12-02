@@ -22,6 +22,8 @@ export const httpApi: NutriApi = {
   syncOrder: (orderId) => request("POST", `/orders/${orderId}/sync`),
   getMyLibrary: () => authorized("GET", "/me/library"),
   startCheckout: (input) => authorized("POST", "/checkout", { ...input, platform: "app" }),
+  listEbookReviews: (slug) => request("GET", `/ebooks/${encodeURIComponent(slug)}/reviews`),
+  submitReview: (purchaseId, input) => authorized("POST", `/purchases/${purchaseId}/review`, input),
   resendDelivery: (purchaseId) => authorized("POST", `/purchases/${purchaseId}/resend`),
   confirmReceived: (purchaseId) => authorized("POST", `/purchases/${purchaseId}/confirm`),
 };

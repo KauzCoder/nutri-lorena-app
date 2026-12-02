@@ -35,6 +35,23 @@ enum OrderStatus {
   cancelled
 }
 
+enum ReviewStatus {
+  pending
+  approved
+  rejected
+}
+
+enum CouponType {
+  percentage
+  fixed
+}
+
+enum CouponUseStatus {
+  reserved
+  approved
+  released
+}
+
 enum DeliveryStatus {
   pending
   sent
@@ -183,28 +200,37 @@ model StoreSettings {
 
 /// Intenção de compra. O `id` vai ao Mercado Pago como external_reference.
 model Order {
-  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId       String      @map("user_id") @db.Uuid
-  kind         OrderKind
-  title        String
-  /// Preço congelado no momento do pedido.
-  amount       Decimal     @db.Decimal(10, 2)
-  status       OrderStatus @default(pending)
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String      @map("user_id") @db.Uuid
+  kind            OrderKind
+  title           String
+  /// Preço de tabela congelado no momento do pedido.
+  subtotal        Decimal     @map("subtotal_amount") @db.Decimal(10, 2)
+  /// Desconto congelado no momento do pedido.
+  discount        Decimal     @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  /// Total cobrado pelo Mercado Pago.
+  amount          Decimal     @db.Decimal(10, 2)
+  couponId        String?     @map("coupon_id") @db.Uuid
+  couponCode      String?     @map("coupon_code")
+  status          OrderStatus @default(pending)
   /// "test" ou "production".
-  environment  String
-  platform     String      @default("app")
-  preferenceId String?     @map("preference_id")
-  paymentId    String?     @map("payment_id")
-  approvedAt   DateTime?   @map("approved_at") @db.Timestamptz(3)
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  environment     String
+  platform        String      @default("app")
+  preferenceId    String?     @map("preference_id")
+  paymentId       String?     @map("payment_id")
+  approvedAt      DateTime?   @map("approved_at") @db.Timestamptz(3)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user      User        @relation(fields: [userId], references: [id], onDelete: Restrict)
-  items     OrderItem[]
-  purchases Purchase[]
+  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coupon     Coupon?     @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  couponUse  CouponUse?
+  items      OrderItem[]
+  purchases  Purchase[]
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
+  @@index([couponId])
   @@map("orders")
 }
 
@@ -244,11 +270,64 @@ model Purchase {
   order    Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
   attempts DeliveryAttempt[]
   links    DownloadLink[]
+  review   EbookReview?
 
   @@unique([userId, ebookId])
   @@index([deliveryStatus])
   @@index([orderId])
   @@map("purchases")
+}
+
+model EbookReview {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseId  String       @unique @map("purchase_id") @db.Uuid
+  rating      Int
+  comment     String
+  status      ReviewStatus @default(pending)
+  moderatedAt DateTime?    @map("moderated_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("ebook_reviews")
+}
+
+model Coupon {
+  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code       String     @unique
+  type       CouponType
+  value      Decimal    @db.Decimal(10, 2)
+  validFrom  DateTime   @default(now()) @map("valid_from") @db.Timestamptz(3)
+  validUntil DateTime?  @map("valid_until") @db.Timestamptz(3)
+  maxUses    Int?       @map("max_uses")
+  usedCount  Int        @default(0) @map("used_count")
+  active     Boolean    @default(true)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+  uses   CouponUse[]
+
+  @@index([active, validFrom, validUntil])
+  @@map("coupons")
+}
+
+model CouponUse {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  couponId   String          @map("coupon_id") @db.Uuid
+  orderId    String          @unique @map("order_id") @db.Uuid
+  status     CouponUseStatus @default(reserved)
+  expiresAt  DateTime        @map("expires_at") @db.Timestamptz(3)
+  approvedAt DateTime?       @map("approved_at") @db.Timestamptz(3)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, status, expiresAt])
+  @@map("coupon_uses")
 }
 
 /// Histórico de envios. `kind = resend` conta para o limite diário.

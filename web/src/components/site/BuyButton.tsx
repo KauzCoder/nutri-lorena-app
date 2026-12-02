@@ -11,13 +11,14 @@ import { useToast } from "../ui/Toast";
 type Props = Omit<ComponentProps<typeof Button>, "onPress" | "loading"> & {
   kind: "ebook" | "bundle";
   slug?: string;
+  couponCode?: string;
 };
 
 /**
  * Inicia o checkout do Mercado Pago para um e-book ou o Kit Completo.
  * Abre o pagamento numa sessão de navegador e, ao fechar, leva para a tela de status do pedido.
  */
-export function BuyButton({ kind, slug, children, ...rest }: Props) {
+export function BuyButton({ kind, slug, couponCode, children, ...rest }: Props) {
   const { session } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
@@ -36,7 +37,9 @@ export function BuyButton({ kind, slug, children, ...rest }: Props) {
     inFlight.current = true;
     setLoading(true);
     try {
-      const input: CheckoutInput = kind === "ebook" ? { kind, slug: slug! } : { kind };
+      const base = kind === "ebook" ? { kind, slug: slug! } : { kind };
+      const code = couponCode?.trim();
+      const input: CheckoutInput = code ? { ...base, couponCode: code } : base;
       const { url, orderId } = await api.startCheckout(input);
       const returnUrl = Linking.createURL("/checkout/retorno", { queryParams: { pedido: orderId } });
       await WebBrowser.openAuthSessionAsync(url, returnUrl);

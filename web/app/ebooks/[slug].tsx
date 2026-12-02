@@ -1,18 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Bookmark, BookmarkCheck, Check, FileText, ListChecks, Share2, Utensils, type LucideIcon } from "lucide-react-native";
-import { useRef, type ReactNode } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Bookmark, BookmarkCheck, Check, FileText, ListChecks, Share2, Star, Utensils, type LucideIcon } from "lucide-react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { api, type EbookReviewsDto } from "@/api";
 import { BuyButton } from "@/components/site/BuyButton";
 import { DiscountRing } from "@/components/site/DiscountRing";
 import { EbookCover } from "@/components/site/EbookCover";
 import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
 import { Screen } from "@/components/ui/Screen";
 import { ErrorState, Loading, Message } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
 import { Heading, T } from "@/components/ui/Typography";
-import { useCatalog } from "@/hooks/queries";
-import { AUTHOR, formatPrice } from "@/lib/content";
+import { useCatalog, useEbookReviews } from "@/hooks/queries";
+import { AUTHOR, dateTime, formatPrice } from "@/lib/content";
 import { env, SCHEDULE_URL } from "@/lib/env";
 import { useSaved } from "@/lib/saved";
 import { openWeb } from "@/lib/web";
@@ -23,10 +25,12 @@ const INK_TEXT = withAlpha(colors.inkForeground, 0.85);
 export default function EbookScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const catalog = useCatalog();
+  const reviews = useEbookReviews(slug);
   const { saved, toggle } = useSaved(slug);
   const toast = useToast();
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
   const contentY = useRef(0);
+  const [couponCode, setCouponCode] = useState("");
 
   if (catalog.isPending) return <Loading dark />;
   if (catalog.isError) return <ErrorState onRetry={() => catalog.refetch()} />;
@@ -93,17 +97,32 @@ export default function EbookScreen() {
           </View>
           {discount !== null && discount > 0 && <DiscountRing value={discount} />}
         </View>
+        {env.apiMode === "nest" && (
+          <View style={{ paddingHorizontal: 22, paddingBottom: 16 }}>
+            <Field
+              label="Cupom de desconto (opcional)"
+              value={couponCode}
+              onChangeText={setCouponCode}
+              placeholder="Digite seu cupom"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={32}
+            />
+          </View>
+        )}
         <View style={styles.actions}>
           <ActionButton icon={saved ? BookmarkCheck : Bookmark} label={saved ? "Salvo" : "Salvar"} active={saved} onPress={onToggleSaved} />
           <ActionButton icon={Share2} label="Compartilhar" onPress={onShare} />
           <ActionButton icon={ListChecks} label="Conteúdo" onPress={() => scrollRef.current?.scrollTo({ y: contentY.current - 12, animated: true })} />
           <View style={styles.actionCell}>
-            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} style={{ height: 56, borderRadius: 0, alignSelf: "stretch" }}>
+            <BuyButton kind="ebook" slug={ebook.slug} couponCode={couponCode} disabled={!ebook.available} style={{ height: 56, borderRadius: 0, alignSelf: "stretch" }}>
               {ebook.available ? "Comprar" : "Indisponível"}
             </BuyButton>
           </View>
         </View>
       </View>
+
+      {api.listEbookReviews && <EbookReviewsSection reviews={reviews.data} loading={reviews.isPending} failed={reviews.isError} />}
 
       {/* Sobre a autora */}
       <View style={[styles.panel, { marginTop: 32 }]}>
@@ -203,7 +222,7 @@ export default function EbookScreen() {
           price={formatPrice(ebook.price)}
           text={`Ou 3x de ${formatPrice(ebook.price / 3)}. Enviado para o seu e-mail logo após o pagamento.`}
           action={
-            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} size="sm">
+            <BuyButton kind="ebook" slug={ebook.slug} couponCode={couponCode} disabled={!ebook.available} size="sm">
               {ebook.available ? "Comprar" : "Indisponível"}
             </BuyButton>
           }
@@ -223,7 +242,7 @@ export default function EbookScreen() {
             price={formatPrice(settings.bundlePrice)}
             text={`Todos os ${ebooks.length} e-books em um pacote, com acesso pelo seu e-mail.`}
             action={
-              <BuyButton kind="bundle" size="sm">
+              <BuyButton kind="bundle" couponCode={couponCode} size="sm">
                 Comprar
               </BuyButton>
             }
@@ -281,6 +300,45 @@ export default function EbookScreen() {
         </View>
       )}
     </Screen>
+  );
+}
+
+function EbookReviewsSection({ reviews, loading, failed }: { reviews?: EbookReviewsDto; loading: boolean; failed: boolean }) {
+  return (
+    <View style={[styles.panel, { marginTop: 32 }]}>
+      <Heading size={20} color={colors.inkForeground}>
+        Avaliações de quem comprou
+      </Heading>
+      {loading ? (
+        <T size={14} color={colors.inkMuted} style={{ marginTop: 10 }}>Carregando avaliações…</T>
+      ) : failed ? (
+        <T size={14} color={colors.inkMuted} style={{ marginTop: 10 }}>Não foi possível carregar as avaliações agora.</T>
+      ) : !reviews || reviews.total === 0 ? (
+        <T size={14} color={colors.inkMuted} style={{ marginTop: 10 }}>Este e-book ainda não tem avaliações aprovadas.</T>
+      ) : (
+        <>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
+            <Star size={16} color={colors.primary} fill={colors.primary} />
+            <T size={14} weight="semibold" color={colors.inkForeground}>
+              {reviews.averageRating?.toFixed(1)} de 5 · {reviews.total} {reviews.total === 1 ? "avaliação" : "avaliações"}
+            </T>
+          </View>
+          <View style={{ gap: 14, marginTop: 16 }}>
+            {reviews.items.slice(0, 5).map((review) => (
+              <View key={review.id} style={{ borderTopWidth: 1, borderTopColor: colors.inkBorder, paddingTop: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <Star key={i} size={14} color={colors.primary} fill={i < review.rating ? colors.primary : "transparent"} />
+                  ))}
+                  <T size={12} color={colors.inkMuted} style={{ marginLeft: 6 }}>{dateTime(review.createdAt)}</T>
+                </View>
+                <T size={14} color={colors.inkForeground} leading={1.5} style={{ marginTop: 6 }}>{review.comment}</T>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+    </View>
   );
 }
 

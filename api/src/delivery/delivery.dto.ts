@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsIn, IsOptional } from 'class-validator'
 import { PageQuery } from '../common/pagination.js'
-import { DeliveryStatus } from '../generated/prisma/enums.js'
+import { DeliveryStatus, ReviewStatus } from '../generated/prisma/enums.js'
 
 export class SendResultDto {
   @ApiProperty() sent: boolean
@@ -49,6 +49,10 @@ export class LibraryEbookDto {
   @ApiProperty() category: string
 }
 
+export class LibraryReviewDto {
+  @ApiProperty({ enum: ReviewStatus }) status: ReviewStatus
+}
+
 export class LibraryItemDto {
   @ApiProperty({ format: 'uuid' }) id: string
   @ApiProperty() email: string
@@ -58,6 +62,8 @@ export class LibraryItemDto {
   @ApiProperty({ type: Date, nullable: true }) confirmedAt: Date | null
   @ApiProperty() purchasedAt: Date
   @ApiProperty({ type: LibraryEbookDto, nullable: true }) ebook: LibraryEbookDto | null
+  @ApiProperty({ type: LibraryReviewDto, nullable: true, description: 'Estado da avaliação enviada para esta compra.' })
+  review: LibraryReviewDto | null
   @ApiProperty() resendsLeft: number
 }
 

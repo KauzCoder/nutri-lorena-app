@@ -33,6 +33,7 @@ export type LibraryItemDto = {
   confirmedAt: string | null;
   purchasedAt: string;
   ebook: { slug: string; title: string; subtitle: string; image: string; category: string } | null;
+  review: { status: "pending" | "approved" | "rejected" } | null;
   resendsLeft: number;
 };
 
@@ -47,8 +48,12 @@ export type LibraryOrderDto = {
 
 export type LibraryDto = { items: LibraryItemDto[]; orders: LibraryOrderDto[]; maxResends: number };
 
-export type CheckoutInput = { kind: "ebook"; slug: string } | { kind: "bundle" };
+export type CheckoutInput = ({ kind: "ebook"; slug: string } | { kind: "bundle" }) & { couponCode?: string };
 export type CheckoutResultDto = { url: string; orderId: string };
+export type ReviewDto = { id: string; rating: number; comment: string; createdAt: string };
+export type EbookReviewsDto = { total: number; averageRating: number | null; items: ReviewDto[] };
+export type CreateReviewInput = { rating: number; comment: string };
+export type ReviewSubmissionDto = ReviewDto & { status: "pending" | "approved" | "rejected" };
 
 export type OrderStatus = "pending" | "approved" | "rejected" | "cancelled" | "not_found";
 export type OrderSyncDto = { status: OrderStatus; title?: string; kind?: "ebook" | "bundle" };

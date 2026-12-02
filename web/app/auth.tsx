@@ -79,9 +79,14 @@ export default function AuthScreen() {
   }
 
   const resend = () => run(async () => toast.success(await auth.resendConfirmation(email.trim())), "Não foi possível enviar o e-mail agora.");
+  const platformGoogleClientId = Platform.OS === "web"
+    ? env.googleWebClientId
+    : Platform.OS === "ios"
+      ? env.googleIosClientId
+      : env.googleAndroidClientId;
   const showGoogle = env.googleAuth && (
     env.apiMode === "nest"
-      ? Boolean(auth.signInWithGoogleToken && env.googleWebClientId && env.googleIosClientId && env.googleAndroidClientId)
+      ? Boolean(auth.signInWithGoogleToken && platformGoogleClientId)
       : Boolean(auth.signInWithGoogle)
   );
 

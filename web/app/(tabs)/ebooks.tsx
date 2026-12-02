@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { BookCard } from "@/components/site/BookCard";
 import { BuyButton } from "@/components/site/BuyButton";
 import { EbookCover } from "@/components/site/EbookCover";
@@ -52,7 +52,7 @@ const reviews = [
 
 export default function StoreScreen() {
   const catalog = useCatalog();
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
   const positions = useRef({ catalogo: 0, kit: 0 });
   const [filter, setFilter] = useState<Filter>("Todos");
   const [query, setQuery] = useState("");

@@ -4,6 +4,7 @@ import { skipTake } from '../common/pagination.js'
 import { DAY, fromNow, MINUTE, SECOND } from '../common/time.js'
 import { Env } from '../config/env.js'
 import { isBundleAvailable, isEbookAvailable } from '../catalog/availability.js'
+import { CouponsService } from '../coupons/coupons.module.js'
 import { DeliveryService } from '../delivery/delivery.service.js'
 import type { Order } from '../generated/prisma/client.js'
 import { MercadoPagoService } from '../payments/mercado-pago.service.js'
@@ -25,6 +26,7 @@ export class OrdersService {
     private readonly mercadoPago: MercadoPagoService,
     private readonly delivery: DeliveryService,
     private readonly env: Env,
+    private readonly coupons: CouponsService,
   ) {}
 
   /** Cria o pedido com o preço do servidor (nunca do app) e a página de pagamento. */
@@ -37,34 +39,57 @@ export class OrdersService {
         ? await this.ebookProduct(tx, user.id, input.slug!)
         : await this.bundleProduct(tx, user.id)
       const productIds = [...product.ebookIds].sort()
+      const couponCode = input.couponCode?.trim().toUpperCase() ?? null
+      const now = new Date()
       const pendingOrders = await tx.order.findMany({
         where: {
           userId: user.id,
           kind: input.kind,
           status: 'pending',
-          amount: product.amount,
+          subtotal: product.amount,
           platform: input.platform,
           createdAt: { gte: fromNow(-PENDING_ORDER_REUSE_WINDOW) },
         },
-        include: { items: { select: { ebookId: true } } },
+        include: {
+          items: { select: { ebookId: true } },
+          couponUse: { select: { status: true, expiresAt: true } },
+        },
         orderBy: { createdAt: 'desc' },
       })
       const existing = pendingOrders.find((order) => {
         const orderIds = order.items.map(({ ebookId }) => ebookId).sort()
-        return orderIds.length === productIds.length && orderIds.every((id, index) => id === productIds[index])
+        const sameProduct = orderIds.length === productIds.length && orderIds.every((id, index) => id === productIds[index])
+        const sameCoupon = order.couponCode === couponCode
+        const reservationIsActive = !couponCode || (order.couponUse?.status === 'reserved' && order.couponUse.expiresAt > now)
+        return sameProduct && sameCoupon && reservationIsActive
       })
       const created = !existing
+      const quote = existing
+        ? null
+        : couponCode
+          ? await this.coupons.quote(tx, couponCode, product.amount)
+          : { couponId: null, couponCode: null, subtotal: product.amount, discount: 0, amount: product.amount }
+      const reservationExpiresAt = couponCode && !existing
+        ? new Date(Date.now() + PENDING_ORDER_REUSE_WINDOW)
+        : existing?.couponUse?.expiresAt
       const order = existing ?? await tx.order.create({
         data: {
           userId: user.id,
           kind: input.kind,
           title: product.title,
-          amount: product.amount,
+          subtotal: quote!.subtotal,
+          discount: quote!.discount,
+          amount: quote!.amount,
+          couponId: quote!.couponId,
+          couponCode: quote!.couponCode,
           environment: this.env.MP_ENVIRONMENT,
           platform: input.platform,
           items: { create: product.ebookIds.map((ebookId) => ({ ebookId })) },
         },
       })
+      if (created && quote?.couponId && reservationExpiresAt) {
+        await this.coupons.reserve(tx, quote.couponId, order.id, reservationExpiresAt)
+      }
 
       try {
         const preference = await this.mercadoPago.createPreference({
@@ -72,6 +97,7 @@ export class OrdersService {
           title: order.title,
           amount: Number(order.amount),
           email: user.email,
+          expiresAt: order.couponId ? reservationExpiresAt : undefined,
         })
         if (order.preferenceId !== preference.id) {
           await tx.order.update({ where: { id: order.id }, data: { preferenceId: preference.id } })
@@ -143,7 +169,10 @@ export class OrdersService {
         id: o.id,
         title: o.title,
         kind: o.kind,
+        subtotal: Number(o.subtotal),
+        discount: Number(o.discount),
         amount: Number(o.amount),
+        couponCode: o.couponCode,
         status: o.status,
         environment: o.environment,
         customerName: o.user.fullName,
@@ -205,6 +234,7 @@ export class OrdersService {
       return []
     }
     await tx.order.update({ where: { id: order.id }, data: { status, paymentId, approvedAt: new Date() } })
+    await this.coupons.approveUse(tx, order.id)
     return this.grantPurchases(tx, order)
   }
 

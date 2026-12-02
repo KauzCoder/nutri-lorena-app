@@ -1,5 +1,5 @@
 import { forwardRef, type ReactNode } from "react";
-import { RefreshControl, ScrollView, View, type ScrollViewInstance, type ScrollViewProps } from "react-native";
+import { RefreshControl, ScrollView, View, type ScrollViewProps } from "react-native";
 import { colors } from "@/theme/tokens";
 
 type Props = ScrollViewProps & {
@@ -12,7 +12,7 @@ type Props = ScrollViewProps & {
 };
 
 /** Tela rolável com "puxar para atualizar" e largura máxima centralizada em tablets (max-w-6xl). */
-export const Screen = forwardRef<ScrollViewInstance, Props>(function Screen(
+export const Screen = forwardRef<ScrollView, Props>(function Screen(
   { children, refreshing = false, onRefresh, background = colors.background, padded = true, contentContainerStyle, ...rest },
   ref,
 ) {

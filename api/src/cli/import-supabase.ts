@@ -109,6 +109,8 @@ async function run(tx: Tx) {
         userId: o.user_id,
         kind: o.kind,
         title: o.title,
+        subtotal: o.amount,
+        discount: 0,
         amount: o.amount,
         status: o.status,
         environment: o.environment,

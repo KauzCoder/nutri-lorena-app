@@ -45,6 +45,8 @@ Keychain/Keystore. Detalhes, endereços para emulador e aparelho físico e limit
 
 `expo-secure-store` é um módulo nativo: funciona no Expo Go, mas um build próprio precisa ser refeito.
 
+No modo NestJS, a página do e-book aceita cupom no checkout e exibe avaliações aprovadas. Compras pagas podem ser avaliadas na área do cliente; a publicação depende da moderação administrativa.
+
 ## O que ainda depende do site (modo `supabase`)
 
 Comprar, reenviar o PDF e confirmar recebimento usam segredos (token do Mercado Pago, service role),

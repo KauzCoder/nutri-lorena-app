@@ -21,7 +21,11 @@ sequenceDiagram
 ## Regras
 
 - O conteúdo do webhook nunca é usado como verdade: a API consulta o Mercado Pago.
-- Só aprova com moeda BRL e valor maior ou igual ao do pedido. Divergência fica no log como erro.
+- Só aprova com moeda BRL e valor igual ou maior ao total do pedido (após desconto). Divergência fica no log como erro.
+- O preço original, desconto, código do cupom e total cobrado são congelados no pedido.
+- Cupons percentuais ou fixos são calculados pela API; o desconto não pode zerar o pedido.
+- Um cupom com limite de usos reserva uma vaga por 60 minutos junto com a validade da preferência do Mercado Pago. O contador só aumenta quando o pagamento é aprovado.
+- Avaliações são únicas por compra e começam pendentes; só as aprovadas de compras não reembolsadas aparecem publicamente.
 - Um pedido pode ter várias tentativas: aprovado vence, depois reembolso, depois pendente, depois a mais recente.
 - Processar o mesmo pagamento várias vezes, ou em paralelo, não duplica compra nem e-mail (pedido travado na transação).
 - Quem já tem o e-book recebe 409. O kit é recusado se a cliente já tiver todos ou se algum e-book da loja estiver sem PDF.

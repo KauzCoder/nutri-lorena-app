@@ -162,6 +162,7 @@ export const supabaseApi: NutriApi = {
         confirmedAt: p.confirmed_at,
         purchasedAt: p.created_at,
         ebook: Array.isArray(p.ebooks) ? (p.ebooks[0] ?? null) : p.ebooks,
+        review: null,
         resendsLeft: resendsLeft(counts.get(p.id) ?? 0),
       })),
       orders: ((orders.data ?? []) as OrderRow[]).map((o) => ({
