@@ -4,7 +4,7 @@ import { ApiError } from "./errors";
 const TIMEOUT_MS = 20_000;
 
 export type RequestOptions = { body?: unknown; token?: string | null };
-export type Method = "GET" | "POST";
+export type Method = "GET" | "POST" | "DELETE";
 
 /** Chamada HTTP simples à API. Não conhece a sessão: quem precisa de login usa `session.authorized`. */
 export async function request<T>(method: Method, path: string, { body, token }: RequestOptions = {}): Promise<T> {

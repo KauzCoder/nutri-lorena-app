@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type Vi
 import { colors, radius, shadow } from "@/theme/tokens";
 import { T } from "./Typography";
 
-export type ButtonVariant = "hero" | "pill" | "chip" | "chipActive" | "inkOutline" | "secondary" | "ghost";
+export type ButtonVariant = "hero" | "pill" | "chip" | "chipActive" | "inkOutline" | "secondary" | "ghost" | "destructive";
 export type ButtonSize = "sm" | "md" | "lg" | "xl" | "icon";
 
 type Props = {
@@ -32,6 +32,7 @@ const VARIANT: Record<ButtonVariant, { box: ViewStyle; text: string }> = {
   chipActive: { box: { borderWidth: 1, borderColor: colors.secondary, backgroundColor: colors.secondary }, text: colors.secondaryForeground },
   secondary: { box: { backgroundColor: colors.secondary }, text: colors.secondaryForeground },
   ghost: { box: {}, text: colors.foreground },
+  destructive: { box: { backgroundColor: colors.destructive }, text: colors.primaryForeground },
 };
 
 const SIZE: Record<ButtonSize, { height: number; px: number; font: number; icon: number; radius: number }> = {

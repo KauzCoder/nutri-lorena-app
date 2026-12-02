@@ -37,6 +37,12 @@ export const apiAuth: AuthClient = {
     return (await request<{ message: string }>("POST", "/auth/forgot-password", { body: { email } })).message;
   },
 
+  async deleteAccount(currentPassword) {
+    await session.authorized((token) => request("DELETE", "/auth/me", { body: { currentPassword }, token }));
+    // O servidor já apagou as sessões: só falta limpar o aparelho.
+    await session.end();
+  },
+
   async signOut() {
     const refreshToken = await session.end();
     // Sem internet a saída vale no aparelho mesmo assim; a sessão vence sozinha no servidor.
