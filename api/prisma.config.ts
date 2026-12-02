@@ -7,7 +7,9 @@ try {
   if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
 }
 
-const url = process.env.DATABASE_URL
+// Migrações precisam de conexão em modo sessão. Na Vercel, DATABASE_URL usa o pooler de transações
+// (porta 6543) e DIRECT_URL aponta para o modo sessão (porta 5432).
+const url = process.env.DIRECT_URL || process.env.DATABASE_URL
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',

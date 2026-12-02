@@ -40,3 +40,12 @@ test('ambiente: produção exige https, SMTP e Mercado Pago', () => {
 })
 
 test('HTML é escapado', () => assert.equal(escapeHtml('<a href="x">'), '&lt;a href=&quot;x&quot;&gt;'))
+
+test('ambiente na Vercel: exige Supabase Storage e CRON_SECRET, e desliga o agendador interno', () => {
+  const base = { PUBLIC_URL: 'http://localhost:1', DATABASE_URL: 'postgresql://a@b/c', JWT_ACCESS_SECRET: 'x'.repeat(32) }
+  assert.equal(parseEnv(base).JOBS_ENABLED, true)
+  const vercel = { ...base, VERCEL: '1', SUPABASE_URL: 'https://abc.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k'.repeat(40), CRON_SECRET: 's'.repeat(20) }
+  assert.equal(parseEnv(vercel).JOBS_ENABLED, false)
+  assert.equal(parseEnv({ ...vercel, JOBS_ENABLED: 'true' }).JOBS_ENABLED, true)
+  assert.throws(() => parseEnv({ ...base, NODE_ENV: 'production', VERCEL: '1', PUBLIC_URL: 'https://api.test', RESEND_API_KEY: 're_x', MP_ACCESS_TOKEN: 'a', MP_WEBHOOK_SECRET: 'b' }), /SUPABASE_URL[\s\S]*CRON_SECRET/)
+})

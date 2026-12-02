@@ -1,35 +1,3 @@
-import 'reflect-metadata'
-import type { NestApplicationOptions } from '@nestjs/common'
-import { NestFactory } from '@nestjs/core'
-import type { NestExpressApplication } from '@nestjs/platform-express'
-import helmet from 'helmet'
-import { AppModule } from './app.module.js'
-import { validationPipe } from './common/validation.js'
-import { Env } from './config/env.js'
-import { setupSwagger } from './docs/swagger.js'
-
-/** Monta a aplicação sem abrir a porta (usado pelo servidor, testes e exportação do OpenAPI). */
-export async function createApp(options: NestApplicationOptions = {}) {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, options)
-  const env = app.get(Env)
-  const https = env.PUBLIC_URL.startsWith('https://')
-
-  if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS)
-  app.use(
-    helmet({
-      // As imagens de /media são usadas pelo app web, em outra origem.
-      crossOriginResourcePolicy: { policy: 'cross-origin' },
-      contentSecurityPolicy: { directives: { upgradeInsecureRequests: https ? [] : null } },
-      hsts: https,
-    }),
-  )
-  // Aplicativo nativo não usa CORS; a lista vale para navegadores.
-  const origins = [env.WEB_URL, ...env.CORS_ORIGINS.split(',')].map((o) => o?.trim()).filter((o): o is string => !!o)
-  app.enableCors({ origin: origins, allowedHeaders: ['Authorization', 'Content-Type', 'Accept'] })
-  // Depois do CORS: o navegador também precisa conseguir ler os erros de corpo inválido.
-  app.useBodyParser('json', { limit: '1mb' })
-  app.useGlobalPipes(validationPipe())
-  app.enableShutdownHooks()
-  if (env.SWAGGER_ENABLED) setupSwagger(app)
-  return app
-}
+// Ponto de entrada que a Vercel procura num projeto NestJS (src/app.ts). Só sobe o servidor de main.ts.
+// A montagem da aplicação fica em create-app.ts, usada também pelos testes e pela exportação do OpenAPI.
+import './main.js'

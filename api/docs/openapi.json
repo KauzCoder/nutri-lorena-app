@@ -542,19 +542,49 @@
     },
     "/posts": {
       "get": {
-        "description": "Do mais recente para o mais antigo.",
+        "description": "Do mais recente para o mais antigo. Sem paginação, mantém a lista em array; com page/pageSize, retorna items e metadados.",
         "operationId": "PostsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PostDto"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PostDto"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostsPageDto"
+                    }
+                  ]
                 }
               }
             }
@@ -602,18 +632,49 @@
     },
     "/admin/posts": {
       "get": {
+        "description": "Sem paginação, mantém a lista em array; com page/pageSize, retorna items e metadados.",
         "operationId": "AdminPostsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/AdminPostDto"
-                  }
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminPostDto"
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdminPostsPageDto"
+                    }
+                  ]
                 }
               }
             }
@@ -1010,6 +1071,102 @@
           }
         ],
         "summary": "Enviar ou trocar o PDF",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/admin/ebooks/{id}/pdf/upload-url": {
+      "post": {
+        "description": "Para PDFs grandes na Vercel (o corpo das requisições lá é limitado a ~4,5 MB). Envie o arquivo com PUT em `uploadUrl` e depois confirme com `path`.",
+        "operationId": "AdminCatalogController_createPdfUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PdfUploadDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preparar envio direto do PDF (Supabase Storage)",
+        "tags": [
+          "Admin · Loja"
+        ]
+      }
+    },
+    "/admin/ebooks/{id}/pdf/confirm": {
+      "post": {
+        "description": "Confere o arquivo e passa a usá-lo no e-book. Quem já comprou baixa a versão nova.",
+        "operationId": "AdminCatalogController_confirmPdfUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPdfInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEbookDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Confirmar o PDF enviado direto",
         "tags": [
           "Admin · Loja"
         ]
@@ -2363,6 +2520,36 @@
           "body"
         ]
       },
+      "PostsPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
+        ]
+      },
       "AdminPostDto": {
         "type": "object",
         "properties": {
@@ -2428,6 +2615,36 @@
           "published",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "AdminPostsPageDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminPostDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "totalPages"
         ]
       },
       "CreatePostInput": {
@@ -2953,6 +3170,36 @@
             "description": "Colocar à venda exige PDF enviado."
           }
         }
+      },
+      "PdfUploadDto": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "example": "pdf/6f0c….pdf",
+            "description": "Envie de volta em /pdf/confirm."
+          },
+          "uploadUrl": {
+            "type": "string",
+            "description": "Endereço para o PUT do arquivo (Content-Type: application/pdf). Vale por pouco tempo."
+          }
+        },
+        "required": [
+          "path",
+          "uploadUrl"
+        ]
+      },
+      "ConfirmPdfInput": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "example": "pdf/6f0c….pdf"
+          }
+        },
+        "required": [
+          "path"
+        ]
       },
       "UpdateSettingsInput": {
         "type": "object",

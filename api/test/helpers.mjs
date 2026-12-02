@@ -86,13 +86,16 @@ export async function startApi(extraEnv = {}) {
     SMTP_HOST: '',
     // Nunca usa a chave real do .env: os testes não enviam e-mail de verdade.
     RESEND_API_KEY: '',
+    CRON_SECRET: 'segredo-do-cron-de-teste-123',
+    SUPABASE_URL: '',
+    SUPABASE_SERVICE_ROLE_KEY: '',
     STORAGE_DIR: storage,
     JOBS_ENABLED: 'false',
     THROTTLE_ENABLED: 'false',
     SWAGGER_ENABLED: 'true',
     ...extraEnv,
   })
-  const { createApp } = await import('../dist/app.js')
+  const { createApp } = await import('../dist/create-app.js')
   const { MailService } = await import('../dist/mail/mail.service.js')
   const { PrismaService } = await import('../dist/prisma/prisma.module.js')
   const { Env } = await import('../dist/config/env.js')

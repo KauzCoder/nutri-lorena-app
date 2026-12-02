@@ -1,7 +1,8 @@
-import { BadRequestException, Controller, Get, Module, NotFoundException, Param, Post, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common'
+import { BadRequestException, Controller, Get, Module, NotFoundException, Param, Post, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
 import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger'
 import { SkipThrottle } from '@nestjs/throttler'
+import type { Response } from 'express'
 import { Public, Roles } from '../auth/decorators.js'
 import { StorageService } from '../storage/storage.service.js'
 
@@ -21,8 +22,17 @@ export class MediaController {
   @SkipThrottle()
   @ApiOperation({ summary: 'Imagem pública' })
   @ApiOkResponse({ description: 'Conteúdo da imagem.' })
-  async get(@Param('path') path: string | string[]) {
-    const file = await this.storage.openImage(Array.isArray(path) ? path.join('/') : path)
+  async get(@Param('path') path: string | string[], @Res({ passthrough: true }) response: Response) {
+    const name = Array.isArray(path) ? path.join('/') : path
+    if (this.storage.remote) {
+      // Supabase Storage: a imagem sai direto do bucket público (com cache da CDN).
+      const url = this.storage.imageUrl(name)
+      if (!url) throw new NotFoundException('Imagem não encontrada.')
+      response.setHeader('Cache-Control', 'public, max-age=86400')
+      response.redirect(301, url)
+      return
+    }
+    const file = await this.storage.openImage(name)
     if (!file) throw new NotFoundException('Imagem não encontrada.')
     return new StreamableFile(file.stream, { type: file.type, length: file.size, disposition: 'inline' })
   }

@@ -429,3 +429,81 @@ test('PDF gravado no formato antigo (só "<uuid>.pdf") continua baixando; caminh
   assert.equal(await storage.openPdf(`../media/${legacy}`), null)
   assert.equal(await storage.openImage(`../pdf/${legacy}`), null)
 })
+
+test('Vercel Cron: só com o segredo, e só tarefas conhecidas', async () => {
+  const cron = (job, secret) => api.call('GET', `/internal/cron/${job}`, { headers: secret ? { authorization: `Bearer ${secret}` } : {} })
+  assert.equal((await cron('cleanup')).status, 401)
+  assert.equal((await cron('cleanup', 'errado')).status, 401)
+  assert.equal((await cron('inventada', 'segredo-do-cron-de-teste-123')).status, 404)
+  const ok = await cron('cleanup', 'segredo-do-cron-de-teste-123')
+  assert.equal(ok.status, 200)
+  assert.deepEqual(ok.body, { job: 'cleanup', ok: true })
+  assert.equal((await cron('retry-deliveries', 'segredo-do-cron-de-teste-123')).body.ok, true)
+  assert.equal((await api.call('GET', '/docs-json')).body.paths['/internal/cron/{job}'], undefined)
+})
+
+test('Supabase Storage: envio, download assinado, envio direto e remoção', async () => {
+  const { createServer } = await import('node:http')
+  const { StorageService } = await import('../../dist/storage/storage.service.js')
+  const key = 'chave-service-role-de-teste-0123456789'
+  const objects = new Map()
+  const calls = []
+  const server = createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks)
+      const url = new URL(req.url, 'http://x')
+      calls.push(`${req.method} ${url.pathname}`)
+      const json = (status, value) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value))
+      if (req.headers.authorization !== `Bearer ${key}`) return json(401, {})
+      let m
+      if (req.method === 'POST' && (m = url.pathname.match(/^\/storage\/v1\/object\/upload\/sign\/pdfs\/(.+)$/))) return json(200, { url: `/object/upload/sign/pdfs/${m[1]}?token=up` })
+      if (req.method === 'POST' && (m = url.pathname.match(/^\/storage\/v1\/object\/sign\/pdfs\/(.+)$/))) return objects.has(`pdfs/${m[1]}`) ? json(200, { signedURL: `/object/sign/pdfs/${m[1]}?token=dl` }) : json(400, { message: 'Object not found' })
+      if (req.method === 'GET' && (m = url.pathname.match(/^\/storage\/v1\/object\/authenticated\/(.+)$/))) {
+        const file = objects.get(m[1])
+        return file ? res.writeHead(206).end(file.subarray(0, 5)) : json(404, {})
+      }
+      if (req.method === 'POST' && (m = url.pathname.match(/^\/storage\/v1\/object\/(pdfs|media)\/(.+)$/))) {
+        objects.set(`${m[1]}/${m[2]}`, body)
+        return json(200, { Key: `${m[1]}/${m[2]}` })
+      }
+      if (req.method === 'DELETE' && url.pathname === '/storage/v1/object/pdfs') {
+        for (const p of JSON.parse(body.toString()).prefixes) objects.delete(`pdfs/${p}`)
+        return json(200, [])
+      }
+      json(404, {})
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${server.address().port}`
+  const storage = new StorageService({ ...api.env, SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: key, SUPABASE_PDF_BUCKET: 'pdfs', SUPABASE_MEDIA_BUCKET: 'media' })
+  try {
+    assert.equal(storage.remote, true)
+    const path = await storage.savePdf(PDF)
+    assert.ok(objects.has(`pdfs/${path}`), 'enviado ao bucket privado')
+    const url = await storage.pdfDownloadUrl(path, 'meu-ebook.pdf')
+    assert.equal(url, `${base}/storage/v1/object/sign/pdfs/${path}?token=dl&download=meu-ebook.pdf`)
+    assert.equal(await storage.pdfDownloadUrl(path.replace(/.{8}\.pdf$/, '00000000.pdf'), 'x.pdf'), null)
+    assert.equal(await storage.openPdf(path), null, 'no Supabase não lê do disco')
+
+    const upload = await storage.createPdfUpload()
+    assert.match(upload.path, /^pdf\/[\w-]+\.pdf$/)
+    assert.equal(upload.uploadUrl, `${base}/storage/v1/object/upload/sign/pdfs/${upload.path}?token=up`)
+    assert.equal(await storage.isStoredPdf(upload.path), false, 'ainda não enviado')
+    objects.set(`pdfs/${upload.path}`, Buffer.from('<html>'))
+    assert.equal(await storage.isStoredPdf(upload.path), false, 'não é PDF')
+    objects.set(`pdfs/${upload.path}`, PDF)
+    assert.equal(await storage.isStoredPdf(upload.path), true)
+
+    const image = await storage.saveImage(PNG)
+    assert.equal(storage.imageUrl(image), `${base}/storage/v1/object/public/media/${image}`)
+    assert.equal(storage.imageUrl('../pdf/x.png'), null)
+
+    await storage.removePdf(path)
+    assert.ok(!objects.has(`pdfs/${path}`))
+    assert.ok(calls.every((c) => c.startsWith('POST') || c.startsWith('GET') || c.startsWith('DELETE')))
+  } finally {
+    server.close()
+  }
+})
