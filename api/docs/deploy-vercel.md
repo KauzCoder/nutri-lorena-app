@@ -25,6 +25,7 @@ Vercel Cron ([`vercel.json`](../vercel.json)).
    | Variável                    | Valor                                                                                  |
    | --------------------------- | -------------------------------------------------------------------------------------- |
    | `NODE_ENV`                  | `production`                                                                           |
+   | `NODE_OPTIONS`              | `--experimental-require-module` (dependências CommonJS com NestJS 12 ESM)                |
    | `DATABASE_URL`              | URL do pooler **porta 6543** + `?sslmode=require&uselibpqcompat=true`                  |
    | `DIRECT_URL`                | Mesma URL na **porta 5432** + `?sslmode=require&uselibpqcompat=true` (migrações)       |
    | `DB_POOL_MAX`               | `2`                                                                                    |
