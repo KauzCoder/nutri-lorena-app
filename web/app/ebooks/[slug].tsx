@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Bookmark, BookmarkCheck, Check, FileText, ListChecks, Share2, Utensils, type LucideIcon } from "lucide-react-native";
 import { useRef, type ReactNode } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { BuyButton } from "@/components/site/BuyButton";
 import { DiscountRing } from "@/components/site/DiscountRing";
 import { EbookCover } from "@/components/site/EbookCover";
@@ -25,7 +25,7 @@ export default function EbookScreen() {
   const catalog = useCatalog();
   const { saved, toggle } = useSaved(slug);
   const toast = useToast();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const contentY = useRef(0);
 
   if (catalog.isPending) return <Loading dark />;
