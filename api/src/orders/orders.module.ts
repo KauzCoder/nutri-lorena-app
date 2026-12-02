@@ -4,6 +4,7 @@ import { SkipThrottle, Throttle } from '@nestjs/throttler'
 import { Authenticated, CurrentUser, Public, Roles, type AuthUser } from '../auth/decorators.js'
 import { MINUTE } from '../common/time.js'
 import { uuidParam } from '../common/validation.js'
+import { CouponsModule } from '../coupons/coupons.module.js'
 import { DeliveryModule } from '../delivery/delivery.module.js'
 import { MercadoPagoSignatureGuard } from '../payments/mercado-pago-signature.guard.js'
 import { MercadoPagoService } from '../payments/mercado-pago.service.js'
@@ -81,7 +82,7 @@ export class AdminOrdersController {
 }
 
 @Module({
-  imports: [DeliveryModule],
+  imports: [CouponsModule, DeliveryModule],
   controllers: [OrdersController, WebhooksController, AdminOrdersController],
   providers: [OrdersService, MercadoPagoService],
   exports: [OrdersService],

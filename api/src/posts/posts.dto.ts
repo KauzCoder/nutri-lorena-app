@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger'
+import { Type } from 'class-transformer'
 import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, Max, Min } from 'class-validator'
 import { ImageRef, Slug, Text } from '../common/fields.js'
 import type { Post } from '../generated/prisma/client.js'
@@ -22,6 +23,40 @@ export class AdminPostDto extends PostDto {
   @ApiProperty() published: boolean
   @ApiProperty() createdAt: Date
   @ApiProperty() updatedAt: Date
+}
+
+export class PostsQuery {
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 100_000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  page?: number
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number
+}
+
+export class PostsPageDto {
+  @ApiProperty({ type: [PostDto] }) items: PostDto[]
+  @ApiProperty() page: number
+  @ApiProperty() pageSize: number
+  @ApiProperty() total: number
+  @ApiProperty() totalPages: number
+}
+
+export class AdminPostsPageDto {
+  @ApiProperty({ type: [AdminPostDto] }) items: AdminPostDto[]
+  @ApiProperty() page: number
+  @ApiProperty() pageSize: number
+  @ApiProperty() total: number
+  @ApiProperty() totalPages: number
 }
 
 export class CreatePostInput {

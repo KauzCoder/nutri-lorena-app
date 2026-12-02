@@ -8,6 +8,7 @@ export const queryKeys = {
   posts: ["posts"] as const,
   post: (slug: string) => ["post", slug] as const,
   catalog: ["catalog"] as const,
+  reviews: (slug: string) => ["ebook-reviews", slug] as const,
   library: ["library"] as const,
   order: (id: string) => ["order-status", id] as const,
 };
@@ -45,6 +46,14 @@ export function usePost(slug: string) {
 
 export function useCatalog() {
   return useQuery({ queryKey: queryKeys.catalog, queryFn: () => api.getCatalog() });
+}
+
+export function useEbookReviews(slug: string) {
+  return useQuery({
+    queryKey: queryKeys.reviews(slug),
+    queryFn: () => api.listEbookReviews!(slug),
+    enabled: !!api.listEbookReviews,
+  });
 }
 
 export function useLibrary(enabled: boolean) {

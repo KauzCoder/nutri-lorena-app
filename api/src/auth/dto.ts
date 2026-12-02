@@ -40,6 +40,14 @@ export class LoginInput extends EmailInput {
   password: string
 }
 
+export class GoogleLoginInput {
+  @ApiProperty({ description: 'ID token retornado pelo fluxo OAuth do Google.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(8192)
+  idToken: string
+}
+
 export class RefreshInput {
   @ApiProperty({ description: 'Refresh token mais recente. Cada um vale para uma única troca.' })
   @IsString()

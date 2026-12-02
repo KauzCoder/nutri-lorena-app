@@ -16,6 +16,7 @@ export class LibraryService {
         orderBy: { createdAt: 'desc' },
         include: {
           ebook: { select: { slug: true, title: true, subtitle: true, image: true, category: true } },
+          review: { select: { status: true } },
           _count: { select: { attempts: { where: { kind: 'resend', createdAt: { gte: startOfSaoPauloDay() } } } } },
         },
       }),
@@ -31,6 +32,7 @@ export class LibraryService {
         confirmedAt: p.confirmedAt,
         purchasedAt: p.createdAt,
         ebook: p.ebook,
+        review: p.review,
         resendsLeft: Math.max(0, MAX_RESENDS_PER_DAY - p._count.attempts),
       })),
       orders: orders.map((o) => ({ id: o.id, title: o.title, amount: Number(o.amount), status: o.status, createdAt: o.createdAt, environment: o.environment })),

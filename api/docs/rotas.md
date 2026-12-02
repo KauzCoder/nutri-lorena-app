@@ -26,6 +26,8 @@ Campos, exemplos e erros de cada uma: [openapi.json](openapi.json) ou `/docs`.
 | `GET /media/*`                    | Pública | Imagens                                   |
 | **Compra e entrega**              |         |                                           |
 | `POST /checkout`                  | Login   | Iniciar compra                            |
+| `GET /ebooks/:slug/reviews`       | Pública | Avaliações aprovadas do e-book            |
+| `POST /purchases/:id/review`      | Login   | Avaliar uma compra paga (aguarda moderação)|
 | `GET /checkout/return`            | Pública | Volta do pagamento para o app             |
 | `POST /orders/:id/sync`           | Pública | Conferir pagamento                        |
 | `POST /webhooks/mercadopago`      | Assinatura | Notificação de pagamento               |
@@ -42,6 +44,10 @@ Campos, exemplos e erros de cada uma: [openapi.json](openapi.json) ou `/docs`.
 | `GET PATCH /admin/settings`       | Admin   | Kit e suporte                             |
 | `POST /admin/media`               | Admin   | Enviar imagem                             |
 | `GET /admin/orders`               | Admin   | Pedidos                                   |
+| `GET POST /admin/coupons`         | Admin   | Listar e criar cupons                     |
+| `PATCH DELETE /admin/coupons/:id` | Admin   | Editar ou desativar cupom                 |
+| `GET /admin/reviews`              | Admin   | Listar avaliações para moderação          |
+| `PATCH /admin/reviews/:id`        | Admin   | Aprovar ou rejeitar uma avaliação         |
 | `GET /admin/purchases`            | Admin   | Entregas                                  |
 | `POST /admin/purchases/:id/resend`| Admin   | Reenviar PDF sem limite                   |
 | **Sistema**                       |         |                                           |

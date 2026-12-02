@@ -2,9 +2,12 @@ import type {
   CatalogDto,
   CheckoutInput,
   CheckoutResultDto,
+  CreateReviewInput,
+  EbookReviewsDto,
   LibraryDto,
   OrderSyncDto,
   PostDto,
+  ReviewSubmissionDto,
   ResendResultDto,
 } from "./dto";
 
@@ -29,4 +32,6 @@ export interface NutriApi {
   syncOrder(orderId: string): Promise<OrderSyncDto>;
   resendDelivery(purchaseId: string): Promise<ResendResultDto>;
   confirmReceived(purchaseId: string): Promise<{ ok: boolean }>;
+  listEbookReviews?(slug: string): Promise<EbookReviewsDto>;
+  submitReview?(purchaseId: string, input: CreateReviewInput): Promise<ReviewSubmissionDto>;
 }
