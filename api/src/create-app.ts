@@ -16,6 +16,11 @@ const helmet = ((helmetPackage as unknown as { default?: Helmet }).default ?? he
 /** Monta a aplicação sem abrir a porta (usado pelo servidor, testes e exportação do OpenAPI). */
 export async function createApp(options: NestApplicationOptions = {}) {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, options)
+  return configureApp(app)
+}
+
+/** Aplica a mesma configuração ao servidor e às instâncias usadas nos testes. */
+export function configureApp(app: NestExpressApplication) {
   const env = app.get(Env)
   const https = env.PUBLIC_URL.startsWith('https://')
 
