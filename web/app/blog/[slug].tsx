@@ -33,7 +33,7 @@ export default function PostScreen() {
 
   return (
     <Screen refreshing={post.isRefetching} onRefresh={() => post.refetch()}>
-      <View style={{ paddingTop: 8, maxWidth: 768 }}>
+      <View style={styles.column}>
         <Eyebrow>{p.category}</Eyebrow>
         <Heading size={32} style={{ marginTop: 10 }}>
           {p.title}
@@ -42,7 +42,7 @@ export default function PostScreen() {
           {p.excerpt}
         </T>
         <View style={styles.authorRow}>
-          <View style={styles.initials}>
+          <View style={styles.initials} accessible={false} importantForAccessibility="no-hide-descendants">
             <T size={12} weight="bold" color={colors.secondaryForeground}>
               LM
             </T>
@@ -66,7 +66,7 @@ export default function PostScreen() {
         <Image source={resolveImage(p.image)} style={{ width: "100%", aspectRatio: 16 / 9 }} contentFit="cover" priority="high" accessibilityLabel={p.title} />
       </View>
 
-      <View style={{ marginTop: 32, maxWidth: 768, gap: 20 }}>
+      <View style={[styles.column, { marginTop: 32, gap: 20 }]}>
         <PostBodyView blocks={p.body} />
         <View style={styles.disclaimer}>
           <T size={14} color={colors.mutedForeground} leading={1.5}>
@@ -115,9 +115,10 @@ export default function PostScreen() {
 }
 
 const styles = StyleSheet.create({
+  column: { width: "100%", maxWidth: 768, alignSelf: "center", paddingTop: 8 },
   authorRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, marginTop: 18 },
   initials: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" },
-  cover: { marginTop: 28, borderRadius: radius.huge, overflow: "hidden", backgroundColor: colors.muted },
+  cover: { width: "100%", maxWidth: 960, alignSelf: "center", marginTop: 28, borderRadius: radius.huge, overflow: "hidden", backgroundColor: colors.muted },
   disclaimer: { borderRadius: radius.xxl, backgroundColor: colors.muted, paddingHorizontal: 20, paddingVertical: 16 },
-  reco: { marginTop: 40, borderRadius: radius.xxxl, backgroundColor: colors.card, padding: 20, ...shadow.soft },
+  reco: { width: "100%", maxWidth: 768, alignSelf: "center", marginTop: 40, borderRadius: radius.xxxl, backgroundColor: colors.card, padding: 20, ...shadow.soft },
 });

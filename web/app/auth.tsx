@@ -188,6 +188,6 @@ const styles = StyleSheet.create({
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   segment: { flexDirection: "row", backgroundColor: colors.muted, borderRadius: radius.full, padding: 4 },
-  segmentItem: { flex: 1, height: 38, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
+  segmentItem: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   segmentActive: { backgroundColor: colors.card, ...shadow.soft },
 });

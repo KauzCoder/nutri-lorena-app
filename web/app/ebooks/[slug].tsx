@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Bookmark, BookmarkCheck, Check, FileText, ListChecks, Share2, Utensils, type LucideIcon } from "lucide-react-native";
 import { useRef, type ReactNode } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from "react-native";
 import { BuyButton } from "@/components/site/BuyButton";
 import { DiscountRing } from "@/components/site/DiscountRing";
 import { EbookCover } from "@/components/site/EbookCover";
@@ -27,6 +27,8 @@ export default function EbookScreen() {
   const toast = useToast();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const contentY = useRef(0);
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
 
   if (catalog.isPending) return <Loading dark />;
   if (catalog.isError) return <ErrorState onRetry={() => catalog.refetch()} />;
@@ -62,11 +64,12 @@ export default function EbookScreen() {
       <StatusBar style="light" />
 
       {/* Capa + cartão de informações com barra de ações */}
+      <View style={wide ? { flexDirection: "row", alignItems: "flex-start", gap: 40, paddingTop: 24 } : undefined}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
-        <EbookCover ebook={ebook} priority glow style={{ width: 220 }} />
+        <EbookCover ebook={ebook} priority glow style={{ width: wide ? 300 : 220 }} />
       </View>
 
-      <View style={styles.infoCard}>
+      <View style={[styles.infoCard, wide && { flex: 1, marginTop: 0 }]}>
         <View style={{ flexDirection: "row", gap: 16, padding: 22 }}>
           <View style={{ flex: 1 }}>
             <Heading size={26} color={colors.inkForeground}>
@@ -98,11 +101,12 @@ export default function EbookScreen() {
           <ActionButton icon={Share2} label="Compartilhar" onPress={onShare} />
           <ActionButton icon={ListChecks} label="Conteúdo" onPress={() => scrollRef.current?.scrollTo({ y: contentY.current - 12, animated: true })} />
           <View style={styles.actionCell}>
-            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} style={{ height: 56, borderRadius: 0, alignSelf: "stretch" }}>
+            <BuyButton kind="ebook" slug={ebook.slug} disabled={!ebook.available} style={{ minHeight: 56, borderRadius: 0, alignSelf: "stretch" }}>
               {ebook.available ? "Comprar" : "Indisponível"}
             </BuyButton>
           </View>
         </View>
+      </View>
       </View>
 
       {/* Sobre a autora */}
@@ -135,13 +139,15 @@ export default function EbookScreen() {
               <T size={14} weight="semibold" color={colors.inkForeground}>
                 Outros e-books
               </T>
-              <T size={12} color={colors.inkMuted} style={{ textDecorationLine: "underline" }} onPress={() => router.navigate("/ebooks")}>
-                Ver todos
-              </T>
+              <Pressable onPress={() => router.navigate("/ebooks")} accessibilityRole="link" hitSlop={12}>
+                <T size={14} color={colors.inkMuted} style={{ textDecorationLine: "underline" }}>
+                  Ver todos
+                </T>
+              </Pressable>
             </View>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
               {others.slice(0, 4).map((e) => (
-                <Pressable key={e.slug} style={{ flex: 1 }} onPress={() => open(e.slug)} accessibilityLabel={e.title}>
+                <Pressable key={e.slug} style={{ flex: 1 }} onPress={() => open(e.slug)} accessibilityRole="link" accessibilityLabel={e.title}>
                   <EbookCover ebook={e} compact />
                 </Pressable>
               ))}
@@ -151,7 +157,7 @@ export default function EbookScreen() {
       </View>
 
       {/* Descrição longa */}
-      <View style={{ marginTop: 32 }} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
+      <View style={{ marginTop: 32, maxWidth: 760 }} onLayout={(e) => (contentY.current = e.nativeEvent.layout.y)}>
         <T color={INK_TEXT} leading={1.65}>
           {ebook.description}
         </T>
@@ -196,8 +202,9 @@ export default function EbookScreen() {
       </View>
 
       {/* Formatos */}
-      <View style={{ marginTop: 40, gap: 16 }}>
+      <View style={{ marginTop: 40, gap: 16, flexDirection: wide ? "row" : "column" }}>
         <FormatCard
+          style={wide ? { flex: 1 } : undefined}
           cover={<EbookCover ebook={ebook} compact style={{ width: 96 }} />}
           title="E-book em PDF"
           price={formatPrice(ebook.price)}
@@ -210,6 +217,7 @@ export default function EbookScreen() {
         />
         {settings.bundleAvailable && (
           <FormatCard
+          style={wide ? { flex: 1 } : undefined}
             cover={
               <View style={{ flexDirection: "row" }}>
                 {ebooks.slice(0, 3).map((e, i) => (
@@ -230,6 +238,7 @@ export default function EbookScreen() {
           />
         )}
         <FormatCard
+          style={wide ? { flex: 1 } : undefined}
           cover={
             <View style={styles.lmBox}>
               <T size={24} weight="bold" color={colors.tagForeground}>
@@ -265,7 +274,7 @@ export default function EbookScreen() {
                   <T size={12} color={colors.inkMuted} style={{ marginTop: 4 }}>
                     Por {AUTHOR}  |  {e.category}
                   </T>
-                  <T size={14} weight="bold" color={colors.primary} style={{ marginTop: 8 }}>
+                  <T size={14} weight="bold" color={colors.primaryOnDark} style={{ marginTop: 8 }}>
                     {formatPrice(e.price)}
                   </T>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
@@ -287,7 +296,7 @@ export default function EbookScreen() {
 function ActionButton({ icon: Icon, label, onPress, active }: { icon: LucideIcon; label: string; onPress: () => void; active?: boolean }) {
   const color = active ? colors.primary : colors.inkMuted;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.actionCell, styles.action, pressed && { backgroundColor: colors.ink }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={active === undefined ? undefined : { selected: active }} style={({ pressed }) => [styles.actionCell, styles.action, pressed && { backgroundColor: colors.ink }]}>
       <Icon size={16} color={color} />
       <T size={14} weight="semibold" color={color}>
         {label}
@@ -296,9 +305,23 @@ function ActionButton({ icon: Icon, label, onPress, active }: { icon: LucideIcon
   );
 }
 
-function FormatCard({ cover, title, price, text, action }: { cover: ReactNode; title: string; price: string; text: string; action: ReactNode }) {
+function FormatCard({
+  cover,
+  title,
+  price,
+  text,
+  action,
+  style,
+}: {
+  cover: ReactNode;
+  title: string;
+  price: string;
+  text: string;
+  action: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={styles.format}>
+    <View style={[styles.format, style]}>
       <View style={styles.formatTop}>{cover}</View>
       <View style={{ padding: 18 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
@@ -306,7 +329,7 @@ function FormatCard({ cover, title, price, text, action }: { cover: ReactNode; t
             <T weight="semibold" color={colors.inkForeground}>
               {title}
             </T>
-            <T size={14} weight="bold" color={colors.primary} style={{ marginTop: 2 }}>
+            <T size={14} weight="bold" color={colors.primaryOnDark} style={{ marginTop: 2 }}>
               {price}
             </T>
           </View>
@@ -324,7 +347,7 @@ const styles = StyleSheet.create({
   infoCard: { marginTop: 28, borderRadius: radius.xxl, borderWidth: 1, borderColor: colors.inkBorder, backgroundColor: colors.inkCard, overflow: "hidden" },
   tag: { borderRadius: radius.full, backgroundColor: colors.tag, paddingHorizontal: 12, paddingVertical: 4 },
   actions: { flexDirection: "row", flexWrap: "wrap", borderTopWidth: 1, borderTopColor: colors.inkBorder },
-  actionCell: { width: "50%", height: 56, borderColor: colors.inkBorder, borderRightWidth: 1, borderBottomWidth: 1 },
+  actionCell: { width: "50%", minHeight: 56, borderColor: colors.inkBorder, borderRightWidth: 1, borderBottomWidth: 1 },
   action: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   panel: { borderRadius: radius.xxl, backgroundColor: colors.inkCard, padding: 22 },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },

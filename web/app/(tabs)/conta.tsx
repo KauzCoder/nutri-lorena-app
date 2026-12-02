@@ -40,6 +40,7 @@ export default function AccountScreen() {
   if (!session)
     return (
       <Message
+        image="breakfast"
         title="Entre para ver suas compras"
         text="Na sua conta ficam os e-books comprados e o status de entrega de cada um."
         action="Entrar ou criar conta"
@@ -53,7 +54,7 @@ export default function AccountScreen() {
   const { items, orders, maxResends } = library.data;
 
   return (
-    <Screen refreshing={library.isRefetching} onRefresh={() => library.refetch()}>
+    <Screen maxWidth={760} refreshing={library.isRefetching} onRefresh={() => library.refetch()}>
       <View style={{ paddingTop: 24 }}>
         <Eyebrow>Área do cliente</Eyebrow>
         <Heading size={32} style={{ marginTop: 6 }}>

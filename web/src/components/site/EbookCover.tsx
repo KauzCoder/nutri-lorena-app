@@ -45,7 +45,7 @@ export function EbookCover({ ebook, style, compact, priority, glow }: Props) {
         )}
         <View style={[styles.bottom, { padding: compact ? 8 : 14 }]}>
           {!compact && (
-            <T size={9.5} weight="semibold" color={colors.primary} style={{ letterSpacing: 1.7, textTransform: "uppercase" }}>
+            <T size={9.5} weight="semibold" color={colors.primaryOnDark} style={{ letterSpacing: 1.7, textTransform: "uppercase" }}>
               E-book · {ebook.category}
             </T>
           )}

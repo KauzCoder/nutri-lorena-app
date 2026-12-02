@@ -26,7 +26,8 @@ export function Field({ label, style, ...input }: Props) {
         }}
         style={[
           {
-            height: 46,
+            minHeight: 48,
+            paddingVertical: 10,
             borderRadius: radius.sm,
             borderWidth: focused ? 2 : 1,
             borderColor: focused ? colors.primary : colors.input,

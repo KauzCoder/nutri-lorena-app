@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import { colors, radius, shadow } from "@/theme/tokens";
+import { colors, radius, shadow, TOUCH_MIN } from "@/theme/tokens";
 import { T } from "./Typography";
 
 export type ButtonVariant = "hero" | "pill" | "chip" | "chipActive" | "inkOutline" | "secondary" | "ghost" | "destructive";
@@ -21,11 +21,14 @@ type Props = {
   rounded?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
+  /** Filtro/aba ativo. As variantes chip/chipActive já informam isso sozinhas. */
+  selected?: boolean;
 };
 
 // Mesmas variantes do button.tsx (cva) do site.
 const VARIANT: Record<ButtonVariant, { box: ViewStyle; text: string }> = {
-  hero: { box: { backgroundColor: colors.primary, ...shadow.glow }, text: colors.primaryForeground },
+  hero: { box: { backgroundColor: colors.primaryStrong, ...shadow.glow }, text: colors.primaryForeground },
   pill: { box: { borderWidth: 1, borderColor: "rgba(21, 50, 35, 0.2)" }, text: colors.foreground },
   inkOutline: { box: { borderWidth: 1, borderColor: colors.inkBorder }, text: colors.inkForeground },
   chip: { box: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }, text: colors.foreground },
@@ -56,10 +59,15 @@ export function Button({
   rounded,
   style,
   accessibilityLabel,
+  accessibilityHint,
+  selected,
 }: Props) {
   const v = VARIANT[variant];
   const s = SIZE[size];
   const isDisabled = disabled || loading;
+  const isChip = variant === "chip" || variant === "chipActive";
+  // Botões pequenos continuam pequenos na tela, mas o toque vale numa área de pelo menos 44 px.
+  const slop = Math.max(0, Math.ceil((TOUCH_MIN - s.height) / 2));
 
   return (
     <Pressable
@@ -67,12 +75,13 @@ export function Button({
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
-      hitSlop={size === "sm" ? 6 : 0}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={{ disabled: !!isDisabled, busy: !!loading, selected: selected ?? (isChip ? variant === "chipActive" : undefined) }}
+      hitSlop={slop}
       style={({ pressed }) => [
         styles.base,
-        { height: s.height, paddingHorizontal: s.px, borderRadius: rounded ? radius.full : s.radius },
-        size === "icon" && { width: s.height },
+        { minHeight: s.height, paddingHorizontal: s.px, paddingVertical: 6, borderRadius: rounded ? radius.full : s.radius },
+        size === "icon" && { width: s.height, height: s.height, paddingVertical: 0 },
         fullWidth && { alignSelf: "stretch" },
         v.box,
         pressed && styles.pressed,
@@ -82,7 +91,7 @@ export function Button({
     >
       {loading ? <ActivityIndicator size="small" color={v.text} /> : Icon && <Icon size={s.icon} color={v.text} />}
       {typeof children === "string" ? (
-        <T size={s.font} weight={variant === "chip" || variant === "chipActive" ? "medium" : "semibold"} color={v.text} numberOfLines={1}>
+        <T size={s.font} weight={isChip ? "medium" : "semibold"} color={v.text} numberOfLines={isChip ? 1 : 2} align="center" style={{ flexShrink: 1 }}>
           {children}
         </T>
       ) : (

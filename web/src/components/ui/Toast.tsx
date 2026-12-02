@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, shadow } from "@/theme/tokens";
 import { T } from "./Typography";
@@ -29,6 +29,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!item) return;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility([item.title, item.description].filter(Boolean).join(". "));
     Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     timer.current = setTimeout(() => {
       Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setItem(null));
@@ -46,14 +47,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     api.current = fn;
   }
 
-  const accent = item?.kind === "error" ? colors.destructive : item?.kind === "success" ? colors.primary : colors.secondary;
+  const accent = item?.kind === "error" ? colors.destructive : item?.kind === "success" ? colors.primaryStrong : colors.secondary;
 
   return (
     <ToastContext.Provider value={api.current}>
       {children}
       {item && (
         <View pointerEvents="none" style={[styles.wrap, { bottom: insets.bottom + 72 }]}>
-          <Animated.View accessibilityLiveRegion="polite" style={[styles.toast, { opacity, borderLeftColor: accent }]}>
+          <Animated.View accessibilityLiveRegion="polite" accessibilityRole="alert" style={[styles.toast, { opacity, borderLeftColor: accent }]}>
             <T weight="semibold" size={14}>
               {item.title}
             </T>

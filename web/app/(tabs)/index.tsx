@@ -7,7 +7,7 @@ import { EbookCover } from "@/components/site/EbookCover";
 import { PostCard } from "@/components/site/PostCard";
 import { Button } from "@/components/ui/Button";
 import { Screen } from "@/components/ui/Screen";
-import { ErrorState, Loading } from "@/components/ui/States";
+import { ErrorState, Loading, Message } from "@/components/ui/States";
 import { Eyebrow, Heading, T } from "@/components/ui/Typography";
 import { useCatalog, usePosts } from "@/hooks/queries";
 import { useGrid } from "@/hooks/useGrid";
@@ -38,6 +38,8 @@ export default function BlogScreen() {
 
   if (posts.isPending) return <Loading />;
   if (posts.isError) return <ErrorState onRetry={() => posts.refetch()} />;
+  if (all.length === 0)
+    return <Message image="bowl" title="Novos artigos em breve" text="A nutricionista está preparando conteúdos sobre alimentação, receitas e bem-estar." />;
 
   const showFeatured = category === "Todos" && !query.trim();
   const list = showFeatured ? rest : filtered;
@@ -72,6 +74,7 @@ export default function BlogScreen() {
         <Pressable
           onPress={() => router.push({ pathname: "/blog/[slug]", params: { slug: featured.slug } })}
           accessibilityRole="link"
+          accessibilityLabel={`Artigo em destaque: ${featured.title}. ${featured.readMinutes} minutos de leitura`}
           style={({ pressed }) => [styles.featured, pressed && { opacity: 0.93 }]}
         >
           <View style={{ borderRadius: radius.huge, overflow: "hidden", flexDirection: grid.columns > 1 ? "row" : "column" }}>
@@ -164,7 +167,7 @@ const styles = StyleSheet.create({
   badge: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", backgroundColor: colors.card, borderRadius: radius.full, paddingHorizontal: 12, paddingVertical: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary },
   featured: { borderRadius: radius.huge, backgroundColor: colors.card, ...shadow.soft },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 16 },
-  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.foreground, paddingVertical: 0 },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 16 },
+  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.foreground, paddingVertical: 10 },
   store: { marginTop: 56, borderRadius: radius.huge, backgroundColor: colors.secondary, padding: 28, overflow: "hidden" },
 });

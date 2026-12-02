@@ -1,5 +1,5 @@
-import { Text, type TextProps, type TextStyle } from "react-native";
-import { colors, fonts } from "@/theme/tokens";
+import { Text, useWindowDimensions, type TextProps, type TextStyle } from "react-native";
+import { colors, fonts, responsiveSize } from "@/theme/tokens";
 
 type Weight = keyof typeof fonts;
 
@@ -13,9 +13,11 @@ export type TProps = TextProps & {
 };
 
 /** Texto base com DM Sans (no Android, fontWeight não troca de arquivo de fonte: usamos a família certa). */
-export function T({ size = 15, weight = "regular", color = colors.foreground, leading, align, style, ...rest }: TProps) {
+/** Acompanha o tamanho de fonte do sistema (acessibilidade) até 2x, sem desmontar o layout. */
+export function T({ size = 15, weight = "regular", color = colors.foreground, leading, align, style, maxFontSizeMultiplier = 2, ...rest }: TProps) {
   return (
     <Text
+      maxFontSizeMultiplier={maxFontSizeMultiplier}
       {...rest}
       style={[
         { fontFamily: fonts[weight], fontSize: size, color, textAlign: align },
@@ -27,11 +29,14 @@ export function T({ size = 15, weight = "regular", color = colors.foreground, le
 }
 
 /** Títulos com o letter-spacing -0.035em do site. */
-export function Heading({ size = 30, color = colors.foreground, style, ...rest }: TProps) {
+export function Heading({ size: base = 30, color = colors.foreground, style, ...rest }: TProps) {
+  const { width } = useWindowDimensions();
+  const size = responsiveSize(base, width);
   return (
     <T
       weight="bold"
       size={size}
+      maxFontSizeMultiplier={1.5}
       color={color}
       leading={1.1}
       style={[{ letterSpacing: -0.035 * size }, style]}
