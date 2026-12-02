@@ -215,3 +215,51 @@ test('páginas dos e-mails escapam o token', async () => {
   const page = await api.call('GET', `/conta/redefinir-senha?token=${encodeURIComponent('"><script>1</script>')}`)
   assert.ok(!page.body.includes('<script>'))
 })
+
+test('sem SMTP, os e-mails ficam em /dev/emails (escapados e fora do Swagger)', async () => {
+  const { MailService } = await import('../../dist/mail/mail.service.js')
+  // O helper troca o envio por um falso; aqui chama o envio real (sem SMTP nos testes).
+  await MailService.prototype.send.call(api.app.get(MailService), {
+    to: 'dev@teste.com',
+    subject: 'Confirme <seu> e-mail',
+    paragraphs: ['Oi'],
+    button: { label: 'Confirmar e-mail', url: 'http://localhost:3999/conta/confirmar?token=a"b' },
+  })
+  const page = await api.call('GET', '/dev/emails')
+  assert.equal(page.status, 200)
+  assert.match(page.body, /Confirme &lt;seu&gt; e-mail/)
+  assert.match(page.body, /href="http:\/\/localhost:3999\/conta\/confirmar\?token=a&quot;b"/)
+  assert.ok(!page.body.includes('<seu>'))
+  assert.equal((await api.call('GET', '/docs-json')).body.paths['/dev/emails'], undefined)
+})
+
+test('com RESEND_API_KEY, envia pela API do Resend e não expõe a chave nos erros', async () => {
+  const { createServer } = await import('node:http')
+  const { MailService } = await import('../../dist/mail/mail.service.js')
+  const received = []
+  let status = 200
+  const server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      received.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(raw) })
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(status === 200 ? { id: 'email-1' } : { message: 'domínio não verificado' }))
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const key = 're_chave_de_teste_123'
+  const mail = new MailService({ ...api.env, RESEND_API_KEY: key, RESEND_API_URL: `http://127.0.0.1:${server.address().port}`, MAIL_FROM: 'Loja <loja@teste.com>' })
+  try {
+    assert.equal(mail.devOutboxEnabled, false)
+    await mail.send({ to: 'cliente@teste.com', subject: 'Confirme seu e-mail', paragraphs: ['Oi'], button: { label: 'Confirmar', url: 'http://x/confirmar' } })
+    assert.equal(received[0].path, '/emails')
+    assert.equal(received[0].auth, `Bearer ${key}`)
+    assert.deepEqual(received[0].body.to, ['cliente@teste.com'])
+    assert.equal(received[0].body.from, 'Loja <loja@teste.com>')
+    assert.match(received[0].body.html, /Confirmar/)
+    status = 403
+    await assert.rejects(mail.send({ to: 'x@teste.com', subject: 's', paragraphs: [] }), (e) => /403: domínio não verificado/.test(e.message) && !e.message.includes(key))
+  } finally {
+    server.close()
+  }
+})

@@ -19,6 +19,7 @@
     "db:studio": "prisma studio",
     "admin:create": "node dist/cli/create-admin.js",
     "seed:demo": "node dist/cli/seed-demo.js",
+    "mail:confirmacao": "node dist/cli/send-confirmation.js",
     "import:supabase": "node dist/cli/import-supabase.js",
     "docs:export": "node dist/cli/export-openapi.js",
     "env:setup": "node scripts/setup-env.mjs",

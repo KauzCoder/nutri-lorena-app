@@ -66,6 +66,7 @@ export default function AuthScreen() {
       if (!message) return;
       toast.success(message);
       setMode("entrar");
+      setUnconfirmed(true);
     }, "Não foi possível criar sua conta agora.");
   }
 
@@ -165,9 +166,18 @@ export default function AuthScreen() {
                   Esqueci minha senha
                 </T>
                 {unconfirmed && (
-                  <T size={14} weight="medium" color={colors.highlight} align="center" onPress={resend} accessibilityRole="button">
-                    Reenviar e-mail de confirmação
-                  </T>
+                  <View style={styles.notice}>
+                    <T size={14} weight="semibold">
+                      Confirme seu e-mail para entrar
+                    </T>
+                    <T size={13} color={colors.mutedForeground} leading={1.45}>
+                      Enviamos um link para {email.trim() || "o seu e-mail"}. Abra o link, toque em "Confirmar e-mail" e depois entre aqui com
+                      a sua senha. Não chegou? Confira a caixa de spam ou peça outro link.
+                    </T>
+                    <Button variant="pill" size="sm" disabled={busy || !email.trim()} onPress={resend} style={{ alignSelf: "flex-start" }}>
+                      Reenviar e-mail de confirmação
+                    </Button>
+                  </View>
                 )}
               </>
             ) : (
@@ -187,6 +197,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.xxxl, backgroundColor: colors.card, padding: 22, ...shadow.soft },
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
+  notice: { gap: 8, borderRadius: radius.lg, backgroundColor: colors.muted, padding: 14 },
   segment: { flexDirection: "row", backgroundColor: colors.muted, borderRadius: radius.full, padding: 4 },
   segmentItem: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   segmentActive: { backgroundColor: colors.card, ...shadow.soft },

@@ -76,6 +76,8 @@ export async function startApi(extraEnv = {}) {
     MP_WEBHOOK_SECRET: WEBHOOK_SECRET,
     MP_ENVIRONMENT: 'test',
     SMTP_HOST: '',
+    // Nunca usa a chave real do .env: os testes não enviam e-mail de verdade.
+    RESEND_API_KEY: '',
     STORAGE_DIR: storage,
     JOBS_ENABLED: 'false',
     THROTTLE_ENABLED: 'false',

@@ -13,6 +13,8 @@ import { SessionService, type ClientInfo } from './session.service.js'
 
 const TOKEN_TTL: Record<UserTokenType, number> = { verify_email: 2 * DAY, reset_password: 60 * MINUTE }
 
+export type VerificationResult = 'sent' | 'not_found' | 'already_verified' | 'too_soon' | 'failed'
+
 /** Intervalo mínimo entre dois e-mails do mesmo tipo para a mesma conta. */
 const TOKEN_COOLDOWN = MINUTE
 
@@ -57,8 +59,7 @@ export class AuthService {
   /** Resposta idêntica exista ou não a conta; o envio acontece fora da requisição. */
   resendVerification(email: string) {
     this.inBackground(async () => {
-      const user = await this.prisma.user.findUnique({ where: { email } })
-      if (user && !user.emailVerifiedAt) await this.sendVerification(user)
+      await this.sendVerificationIfPending(email)
     })
     return { message: 'Se houver uma conta pendente com este e-mail, enviamos um novo link de confirmação.' }
   }
@@ -243,13 +244,22 @@ export class AuthService {
     })
   }
 
-  private async sendVerification(user: User) {
+  /** Envia o link de confirmação se a conta existir e ainda não estiver confirmada. Também usado pela CLI. */
+  async sendVerificationIfPending(email: string): Promise<VerificationResult> {
+    const user = await this.prisma.user.findUnique({ where: { email } })
+    if (!user) return 'not_found'
+    if (user.emailVerifiedAt) return 'already_verified'
+    return this.sendVerification(user)
+  }
+
+  private async sendVerification(user: User): Promise<VerificationResult> {
     const token = await this.createToken(user.id, 'verify_email')
-    if (!token) return
-    await this.trySend(user.email, 'Confirme seu e-mail', [`Olá, ${user.fullName}!`, 'Confirme seu e-mail para ativar sua conta. O link vale por 48 horas.', 'Se você não criou esta conta, ignore esta mensagem.'], {
+    if (!token) return 'too_soon'
+    const sent = await this.trySend(user.email, 'Confirme seu e-mail', [`Olá, ${user.fullName}!`, 'Confirme seu e-mail para ativar sua conta. O link vale por 48 horas.', 'Se você não criou esta conta, ignore esta mensagem.'], {
       label: 'Confirmar e-mail',
       url: `${this.env.PUBLIC_URL}/conta/confirmar?token=${token}`,
     })
+    return sent ? 'sent' : 'failed'
   }
 
   private async sendReset(user: User) {
@@ -265,8 +275,10 @@ export class AuthService {
   private async trySend(to: string, subject: string, paragraphs: string[], button: { label: string; url: string }) {
     try {
       await this.mail.send({ to, subject, paragraphs, button })
+      return true
     } catch (error) {
       this.log.error(`Falha ao enviar "${subject}": ${error instanceof Error ? error.message : error}`)
+      return false
     }
   }
 
