@@ -18,16 +18,20 @@ import { PostsModule } from './posts/posts.module.js'
 import { PrismaModule } from './prisma/prisma.module.js'
 import { ReviewsModule } from './reviews/reviews.module.js'
 import { StorageModule } from './storage/storage.service.js'
+import { PostgresThrottlerStorage } from './throttling/postgres-throttler.storage.js'
+import { ThrottlerStorageModule } from './throttling/throttler-storage.module.js'
 
 @Module({
   imports: [
     EnvModule,
     ThrottlerModule.forRootAsync({
-      inject: [Env],
-      useFactory: (env: Env) => ({
+      imports: [ThrottlerStorageModule],
+      inject: [Env, PostgresThrottlerStorage],
+      useFactory: (env: Env, storage: PostgresThrottlerStorage) => ({
         throttlers: [{ name: 'default', limit: 120, ttl: MINUTE }],
         errorMessage: 'Muitas tentativas. Aguarde um pouco e tente de novo.',
         skipIf: () => !env.THROTTLE_ENABLED,
+        storage,
       }),
     }),
     PrismaModule,

@@ -156,6 +156,16 @@ model Post {
   @@map("posts")
 }
 
+model ThrottleCounter {
+  key          String    @id
+  totalHits    Int       @map("total_hits")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("throttle_counters")
+}
+
 model Ebook {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   slug        String   @unique
