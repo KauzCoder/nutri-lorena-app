@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   isArray: 'deve ser uma lista',
   isUuid: 'deve ser um UUID',
   isIso8601: 'deve ser uma data ISO 8601',
+  isLength: 'tem um tamanho não permitido',
   minLength: 'é curto demais',
   maxLength: 'é longo demais',
   min: 'está abaixo do mínimo',

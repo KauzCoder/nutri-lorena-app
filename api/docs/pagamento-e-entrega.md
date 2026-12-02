@@ -26,6 +26,7 @@ sequenceDiagram
 - Processar o mesmo pagamento várias vezes, ou em paralelo, não duplica compra nem e-mail (pedido travado na transação).
 - Quem já tem o e-book recebe 409. O kit é recusado se a cliente já tiver todos ou se algum e-book da loja estiver sem PDF.
 - Reembolso ou contestação: pedido `cancelled`, e-book sai da biblioteca e os links param. Se outro pedido pago cobre o mesmo e-book, o acesso fica.
+- Dois pagamentos no mesmo pedido: o acesso só sai quando todos forem reembolsados. Um pagamento novo depois do reembolso libera de novo.
 - E-book só pode ser ativado e comprado com PDF (importados sem PDF aparecem na loja, mas não são vendidos); e-book vendido não pode ser excluído, só desativado.
 
 ## Entrega

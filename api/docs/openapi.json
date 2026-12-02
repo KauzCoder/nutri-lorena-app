@@ -199,6 +199,64 @@
         "tags": [
           "Autenticação"
         ]
+      },
+      "delete": {
+        "description": "Exige a senha atual; preserva vendas anonimizadas e impede excluir a última administradora.",
+        "operationId": "AuthController_deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "409": {
+            "description": "A última administradora não pode ser excluída."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Excluir a própria conta",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/me/export": {
+      "get": {
+        "operationId": "AuthController_exportPersonalData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dados pessoais e histórico da conta, sem hashes de senha ou tokens."
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Exportar os dados da própria conta em JSON",
+        "tags": [
+          "Autenticação"
+        ]
       }
     },
     "/auth/sessions": {
@@ -1725,6 +1783,20 @@
           "tokenType"
         ]
       },
+      "DeleteAccountInput": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Confirme sua senha atual para excluir a conta."
+          }
+        },
+        "required": [
+          "currentPassword"
+        ]
+      },
       "SessionDto": {
         "type": "object",
         "properties": {
@@ -2112,6 +2184,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Ativo e com PDF disponível para compra."
           }
         },
         "required": [
@@ -2128,7 +2204,8 @@
           "badge",
           "description",
           "includes",
-          "forWho"
+          "forWho",
+          "available"
         ]
       },
       "StoreSettingsDto": {
@@ -2146,6 +2223,10 @@
           "bundleActive": {
             "type": "boolean"
           },
+          "bundleAvailable": {
+            "type": "boolean",
+            "description": "Kit ativo, com preço válido e PDF em todos os e-books ativos."
+          },
           "supportEmail": {
             "type": "string"
           }
@@ -2155,6 +2236,7 @@
           "bundleDescription",
           "bundlePrice",
           "bundleActive",
+          "bundleAvailable",
           "supportEmail"
         ]
       },
@@ -2237,6 +2319,10 @@
               "type": "string"
             }
           },
+          "available": {
+            "type": "boolean",
+            "description": "Ativo e com PDF disponível para compra."
+          },
           "active": {
             "type": "boolean",
             "description": "À venda. Só é aceito com PDF enviado."
@@ -2271,6 +2357,7 @@
           "description",
           "includes",
           "forWho",
+          "available",
           "active",
           "sortOrder",
           "hasPdf",

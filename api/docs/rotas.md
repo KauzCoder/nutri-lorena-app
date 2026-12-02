@@ -14,6 +14,8 @@ Campos, exemplos e erros de cada uma: [openapi.json](openapi.json) ou `/docs`.
 | `POST /auth/forgot-password`      | Pública | Pedir nova senha                          |
 | `POST /auth/reset-password`       | Pública | Definir nova senha                        |
 | `GET /auth/me`                    | Login   | Dados da conta                            |
+| `GET /auth/me/export`             | Login   | Exportar os próprios dados                |
+| `DELETE /auth/me`                 | Login   | Excluir a própria conta                   |
 | `POST /auth/change-password`      | Login   | Trocar senha                              |
 | `GET /auth/sessions`              | Login   | Aparelhos conectados                      |
 | `DELETE /auth/sessions/:id`       | Login   | Desconectar aparelho                      |

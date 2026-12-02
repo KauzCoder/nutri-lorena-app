@@ -84,7 +84,7 @@ test('e-book só vai à venda com PDF válido; catálogo não expõe o arquivo',
 
   await api.prisma.ebook.update({ where: { id: ebook.id }, data: { pdfPath } })
   assert.equal((await api.call('GET', '/catalog')).body.settings.bundleAvailable, true)
-  await asAdmin('PATCH', '/admin/settings', { body: { bundleActive: false } })
+  await asAdmin('PATCH', '/admin/settings', { body: { bundleActive: false, bundlePrice: 0 } })
   assert.equal((await asAdmin('POST', '/admin/ebooks', { body: ebookInput({ price: -1 }) })).status, 400)
   assert.equal((await asAdmin('DELETE', `/admin/ebooks/${ebook.id}`)).status, 204)
 })
@@ -216,6 +216,24 @@ test('dois pagamentos do mesmo e-book: reembolsar um mantém o acesso', async ()
   assert.equal((await library(user)).items.length, 1)
 })
 
+test('vários pagamentos no mesmo pedido: só perde o acesso quando todos são reembolsados', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { orderId, payment: first } = await buy(user, ebook)
+  const second = pay(orderId, { date_created: new Date(Date.now() + 1000).toISOString() })
+  await webhook(second.id)
+  first.status = 'refunded'
+  await webhook(first.id)
+  assert.equal((await library(user)).items.length, 1)
+  second.status = 'refunded'
+  await webhook(second.id)
+  assert.equal((await library(user)).items.length, 0)
+  const third = pay(orderId, { date_created: new Date(Date.now() + 2000).toISOString() })
+  await webhook(third.id)
+  assert.equal((await library(user)).items.length, 1, 'pago de novo depois do reembolso')
+  assert.equal((await sync(orderId)).status, 'approved')
+})
+
 test('kit: desligado por padrão, cobre todos os e-books à venda', async () => {
   const user = await api.customer()
   assert.equal((await checkout(user, { kind: 'bundle' })).status, 404)
@@ -254,6 +272,29 @@ test('Mercado Pago fora do ar: checkout 502 e sync devolve o último estado', as
   assert.equal((await sync(body.orderId)).status, 'pending')
   api.mp.down = false
   assert.equal((await sync(randomUUID())).status, 'not_found')
+})
+
+test('conferência também aprova pedido recusado que foi pago depois', async () => {
+  const { OrdersService } = await import('../../dist/orders/orders.service.js')
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { body } = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  pay(body.orderId, { status: 'rejected', date_created: '2026-01-01T00:00:00Z' })
+  assert.equal((await sync(body.orderId)).status, 'rejected')
+  pay(body.orderId)
+  await api.prisma.order.update({ where: { id: body.orderId }, data: { createdAt: new Date(Date.now() - 10 * 60_000) } })
+  await api.app.get(OrdersService).reconcilePending()
+  assert.equal((await library(user)).items.length, 1)
+})
+
+test('entrada inválida responde 4xx em português, com CORS', async () => {
+  assert.equal((await api.call('GET', '/posts/%00')).status, 400)
+  assert.equal((await api.call('POST', '/auth/register', { body: { email: 'nulo@teste.com', password: 'senha-12345', fullName: 'a\u0000b' } })).status, 400)
+  const malformed = await fetch(api.base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://site.test' }, body: '{' })
+  assert.equal(malformed.headers.get('access-control-allow-origin'), 'https://site.test')
+  assert.deepEqual(await malformed.json(), { statusCode: 400, message: 'Requisição inválida.', error: 'Bad Request' })
+  const big = await api.call('POST', '/auth/login', { body: { email: 'x'.repeat(2_000_000) } })
+  assert.deepEqual(big.body, { statusCode: 413, message: 'O conteúdo enviado é grande demais.', error: 'Payload Too Large' })
 })
 
 test('tarefa de conferência aprova pedido cujo webhook se perdeu', async () => {
