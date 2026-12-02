@@ -1,17 +1,29 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post } from '@nestjs/common'
-import { ApiCreatedResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common'
+import { ApiCreatedResponse, ApiExtraModels, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags, getSchemaPath } from '@nestjs/swagger'
 import { Public, Roles } from '../auth/decorators.js'
+import { skipTake } from '../common/pagination.js'
 import { uuidParam } from '../common/validation.js'
 import { PrismaService } from '../prisma/prisma.module.js'
-import { AdminPostDto, CreatePostInput, PostDto, toAdminPostDto, toPostDto, UpdatePostInput } from './posts.dto.js'
+import { AdminPostDto, AdminPostsPageDto, CreatePostInput, PostDto, PostsPageDto, PostsQuery, toAdminPostDto, toPostDto, UpdatePostInput } from './posts.dto.js'
 
 @Injectable()
 export class PostsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listPublished() {
-    const posts = await this.prisma.post.findMany({ where: { published: true }, orderBy: { publishedAt: 'desc' } })
-    return posts.map(toPostDto)
+  async listPublished(query?: PostsQuery): Promise<PostDto[] | PostsPageDto> {
+    const where = { published: true }
+    if (!query) {
+      const posts = await this.prisma.post.findMany({ where, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] })
+      return posts.map(toPostDto)
+    }
+
+    const page = query.page ?? 1
+    const pageSize = query.pageSize ?? 20
+    const [posts, total] = await Promise.all([
+      this.prisma.post.findMany({ where, ...skipTake({ page, pageSize }), orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] }),
+      this.prisma.post.count({ where }),
+    ])
+    return { items: posts.map(toPostDto), page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
   }
 
   async getPublished(slug: string) {
@@ -20,8 +32,18 @@ export class PostsService {
     return toPostDto(post)
   }
 
-  async listAll() {
-    return (await this.prisma.post.findMany({ orderBy: { publishedAt: 'desc' } })).map(toAdminPostDto)
+  async listAll(query?: PostsQuery): Promise<AdminPostDto[] | AdminPostsPageDto> {
+    if (!query) {
+      return (await this.prisma.post.findMany({ orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] })).map(toAdminPostDto)
+    }
+
+    const page = query.page ?? 1
+    const pageSize = query.pageSize ?? 20
+    const [posts, total] = await Promise.all([
+      this.prisma.post.findMany({ ...skipTake({ page, pageSize }), orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] }),
+      this.prisma.post.count(),
+    ])
+    return { items: posts.map(toAdminPostDto), page, pageSize, total, totalPages: Math.ceil(total / pageSize) }
   }
 
   async create(data: CreatePostInput) {
@@ -48,10 +70,23 @@ export class PostsController {
   constructor(private readonly posts: PostsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Listar artigos publicados', description: 'Do mais recente para o mais antigo.' })
-  @ApiOkResponse({ type: [PostDto] })
-  list() {
-    return this.posts.listPublished()
+  @ApiOperation({
+    summary: 'Listar artigos publicados',
+    description: 'Do mais recente para o mais antigo. Sem paginação, mantém a lista em array; com page/pageSize, retorna items e metadados.',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number, minimum: 1 })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number, minimum: 1, maximum: 100 })
+  @ApiExtraModels(PostDto, PostsPageDto)
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { type: 'array', items: { $ref: getSchemaPath(PostDto) } },
+        { $ref: getSchemaPath(PostsPageDto) },
+      ],
+    },
+  })
+  list(@Query() query: PostsQuery) {
+    return this.posts.listPublished(query.page === undefined && query.pageSize === undefined ? undefined : query)
   }
 
   @Get(':slug')
@@ -70,10 +105,23 @@ export class AdminPostsController {
   constructor(private readonly posts: PostsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Listar todos os artigos (inclui rascunhos)' })
-  @ApiOkResponse({ type: [AdminPostDto] })
-  list() {
-    return this.posts.listAll()
+  @ApiOperation({
+    summary: 'Listar todos os artigos (inclui rascunhos)',
+    description: 'Sem paginação, mantém a lista em array; com page/pageSize, retorna items e metadados.',
+  })
+  @ApiQuery({ name: 'page', required: false, type: Number, minimum: 1 })
+  @ApiQuery({ name: 'pageSize', required: false, type: Number, minimum: 1, maximum: 100 })
+  @ApiExtraModels(AdminPostDto, AdminPostsPageDto)
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { type: 'array', items: { $ref: getSchemaPath(AdminPostDto) } },
+        { $ref: getSchemaPath(AdminPostsPageDto) },
+      ],
+    },
+  })
+  list(@Query() query: PostsQuery) {
+    return this.posts.listAll(query.page === undefined && query.pageSize === undefined ? undefined : query)
   }
 
   @Post()

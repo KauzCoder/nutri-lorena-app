@@ -47,8 +47,15 @@ async function fakeMercadoPago() {
       let raw = ''
       req.on('data', (c) => (raw += c))
       req.on('end', () => {
-        state.preferences.push(JSON.parse(raw))
-        send(201, { id: 'pref-1', init_point: 'https://mp.test/pagar', sandbox_init_point: 'https://mp.test/sandbox' })
+        const key = req.headers['x-idempotency-key']
+        const previous = state.preferences.find((p) => p.idempotencyKey === key)
+        if (previous) {
+          send(200, { id: previous.id, init_point: 'https://mp.test/pagar', sandbox_init_point: 'https://mp.test/sandbox' })
+          return
+        }
+        const preference = { ...JSON.parse(raw), idempotencyKey: key, id: `pref-${state.preferences.length + 1}` }
+        state.preferences.push(preference)
+        send(201, { id: preference.id, init_point: 'https://mp.test/pagar', sandbox_init_point: 'https://mp.test/sandbox' })
       })
       return
     }
@@ -71,11 +78,14 @@ export async function startApi(extraEnv = {}) {
     PUBLIC_URL: 'http://localhost:3999',
     WEB_URL: 'https://site.test',
     JWT_ACCESS_SECRET: 'x'.repeat(48),
+    GOOGLE_OAUTH_CLIENT_IDS: 'google-web-client.test,google-ios-client.test,google-android-client.test',
     MP_API_URL: mp.url,
     MP_ACCESS_TOKEN: 'TEST-token',
     MP_WEBHOOK_SECRET: WEBHOOK_SECRET,
     MP_ENVIRONMENT: 'test',
     SMTP_HOST: '',
+    // Nunca usa a chave real do .env: os testes não enviam e-mail de verdade.
+    RESEND_API_KEY: '',
     STORAGE_DIR: storage,
     JOBS_ENABLED: 'false',
     THROTTLE_ENABLED: 'false',

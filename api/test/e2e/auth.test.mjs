@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { PASSWORD, startApi } from '../helpers.mjs'
+import { GoogleIdentityService } from '../../dist/auth/google-identity.service.js'
 
 let api
 before(async () => (api = await startApi()))
@@ -44,6 +45,40 @@ test('validação em português e campos extras recusados', async () => {
   assert.ok(r.body.message.includes('O campo role não é um campo aceito.'))
   const bad = await fetch(`${api.base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })
   assert.equal(bad.status, 400)
+})
+
+test('login Google rejeita ID token malformado sem criar usuário ou sessão', async () => {
+  const usersBefore = await api.prisma.user.count()
+  const sessionsBefore = await api.prisma.session.count()
+  const result = await api.call('POST', '/auth/google', { body: { idToken: 'not-an-id-token' } })
+  assert.equal(result.status, 401)
+  assert.equal(await api.prisma.user.count(), usersBefore)
+  assert.equal(await api.prisma.session.count(), sessionsBefore)
+})
+
+test('login Google vincula e abre a sessão normal com refresh token', async () => {
+  const email = 'google@teste.com'
+  const existing = await api.prisma.user.create({
+    data: { email, fullName: 'Conta existente', passwordHash: 'hash-existente' },
+  })
+  const google = api.app.get(GoogleIdentityService)
+  const originalVerify = google.verify
+  google.verify = async (idToken) => {
+    assert.equal(idToken, 'verified-google-token')
+    return { email, fullName: 'Nome do Google' }
+  }
+
+  try {
+    const result = await api.call('POST', '/auth/google', { body: { idToken: 'verified-google-token' } })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.user.id, existing.id)
+    assert.equal(result.body.user.fullName, 'Conta existente')
+    assert.equal((await api.prisma.user.findUniqueOrThrow({ where: { id: existing.id } })).emailVerifiedAt instanceof Date, true)
+    assert.equal((await me(result.body.accessToken)).status, 200)
+    assert.equal((await refresh(result.body.refreshToken)).status, 200)
+  } finally {
+    google.verify = originalVerify
+  }
 })
 
 test('rotação do refresh token e detecção de reuso', async () => {
@@ -132,7 +167,136 @@ test('trocar a senha mantém só a sessão atual', async () => {
   assert.equal((await me(other.accessToken)).status, 401)
 })
 
+test('exporta os próprios dados e exclui conta sem pedidos após confirmar a senha', async () => {
+  const user = await api.customer()
+  const exported = await api.call('GET', '/auth/me/export', { token: user.token })
+  assert.equal(exported.status, 200)
+  assert.equal(exported.body.account.email, user.email)
+  assert.equal(exported.body.sessions.length, 1)
+  assert.ok(!JSON.stringify(exported.body).includes('passwordHash'))
+  assert.ok(!JSON.stringify(exported.body).includes('tokenHash'))
+  assert.ok(!JSON.stringify(exported.body).includes(user.refreshToken))
+
+  const remove = (currentPassword) => api.call('DELETE', '/auth/me', { token: user.token, body: { currentPassword } })
+  assert.equal((await remove('senha-errada')).status, 400)
+  assert.equal((await me(user.token)).status, 200)
+  assert.equal((await remove(PASSWORD)).status, 204)
+  assert.equal((await me(user.token)).status, 401)
+  assert.equal((await refresh(user.refreshToken)).status, 401)
+  assert.equal(await api.prisma.user.findUnique({ where: { id: user.id } }), null)
+})
+
+test('anonimiza conta com pedidos, preserva a venda e impede excluir a última administradora', async () => {
+  const user = await api.customer()
+  const ebook = await api.prisma.ebook.create({
+    data: {
+      slug: `privacidade-${user.id.slice(0, 8)}`,
+      title: 'E-book de teste',
+      subtitle: 'Teste',
+      category: 'Receitas',
+      image: 'bowl',
+      price: 39.9,
+      pages: 10,
+      description: 'Teste de privacidade',
+    },
+  })
+  const order = await api.prisma.order.create({
+    data: {
+      userId: user.id,
+      kind: 'ebook',
+      title: ebook.title,
+      subtotal: 39.9,
+      discount: 0,
+      amount: 39.9,
+      status: 'approved',
+      environment: 'test',
+      approvedAt: new Date(),
+      items: { create: { ebookId: ebook.id } },
+    },
+  })
+  const purchase = await api.prisma.purchase.create({
+    data: { userId: user.id, ebookId: ebook.id, orderId: order.id, email: user.email, deliveryStatus: 'sent' },
+  })
+  const attempt = await api.prisma.deliveryAttempt.create({
+    data: { purchaseId: purchase.id, kind: 'initial', success: false, error: 'SMTP falhou para cliente@exemplo.com' },
+  })
+  await api.prisma.downloadLink.create({
+    data: { purchaseId: purchase.id, tokenHash: `hash-${user.id}`, expiresAt: new Date(Date.now() + 60_000) },
+  })
+
+  const exported = await api.call('GET', '/auth/me/export', { token: user.token })
+  assert.equal(exported.status, 200)
+  assert.equal(exported.body.orders[0].id, order.id)
+  assert.equal(exported.body.purchases[0].email, user.email)
+  assert.ok(!JSON.stringify(exported.body).includes(`hash-${user.id}`))
+
+  assert.equal((await api.call('DELETE', '/auth/me', { token: user.token, body: { currentPassword: PASSWORD } })).status, 204)
+  const account = await api.prisma.user.findUniqueOrThrow({ where: { id: user.id } })
+  assert.equal(account.fullName, 'Conta anonimizada')
+  assert.match(account.email, /^deleted\+[0-9a-f-]+@deleted\.invalid$/)
+  assert.equal(account.role, 'customer')
+  assert.equal(await api.prisma.order.findUnique({ where: { id: order.id } }) !== null, true)
+  const anonymizedPurchase = await api.prisma.purchase.findUniqueOrThrow({ where: { id: purchase.id } })
+  assert.equal(anonymizedPurchase.email, account.email)
+  assert.ok(anonymizedPurchase.revokedAt)
+  assert.equal(await api.prisma.downloadLink.count({ where: { purchaseId: purchase.id } }), 0)
+  assert.equal((await api.prisma.deliveryAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).error, null)
+  assert.equal((await me(user.token)).status, 401)
+
+  const admin = await api.customer({ role: 'admin' })
+  assert.equal((await api.call('DELETE', '/auth/me', { token: admin.token, body: { currentPassword: PASSWORD } })).status, 409)
+  assert.equal((await me(admin.token)).status, 200)
+})
+
 test('páginas dos e-mails escapam o token', async () => {
   const page = await api.call('GET', `/conta/redefinir-senha?token=${encodeURIComponent('"><script>1</script>')}`)
   assert.ok(!page.body.includes('<script>'))
+})
+
+test('sem SMTP, os e-mails ficam em /dev/emails (escapados e fora do Swagger)', async () => {
+  const { MailService } = await import('../../dist/mail/mail.service.js')
+  // O helper troca o envio por um falso; aqui chama o envio real (sem SMTP nos testes).
+  await MailService.prototype.send.call(api.app.get(MailService), {
+    to: 'dev@teste.com',
+    subject: 'Confirme <seu> e-mail',
+    paragraphs: ['Oi'],
+    button: { label: 'Confirmar e-mail', url: 'http://localhost:3999/conta/confirmar?token=a"b' },
+  })
+  const page = await api.call('GET', '/dev/emails')
+  assert.equal(page.status, 200)
+  assert.match(page.body, /Confirme &lt;seu&gt; e-mail/)
+  assert.match(page.body, /href="http:\/\/localhost:3999\/conta\/confirmar\?token=a&quot;b"/)
+  assert.ok(!page.body.includes('<seu>'))
+  assert.equal((await api.call('GET', '/docs-json')).body.paths['/dev/emails'], undefined)
+})
+
+test('com RESEND_API_KEY, envia pela API do Resend e não expõe a chave nos erros', async () => {
+  const { createServer } = await import('node:http')
+  const { MailService } = await import('../../dist/mail/mail.service.js')
+  const received = []
+  let status = 200
+  const server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      received.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(raw) })
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(status === 200 ? { id: 'email-1' } : { message: 'domínio não verificado' }))
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const key = 're_chave_de_teste_123'
+  const mail = new MailService({ ...api.env, RESEND_API_KEY: key, RESEND_API_URL: `http://127.0.0.1:${server.address().port}`, MAIL_FROM: 'Loja <loja@teste.com>' })
+  try {
+    assert.equal(mail.devOutboxEnabled, false)
+    await mail.send({ to: 'cliente@teste.com', subject: 'Confirme seu e-mail', paragraphs: ['Oi'], button: { label: 'Confirmar', url: 'http://x/confirmar' } })
+    assert.equal(received[0].path, '/emails')
+    assert.equal(received[0].auth, `Bearer ${key}`)
+    assert.deepEqual(received[0].body.to, ['cliente@teste.com'])
+    assert.equal(received[0].body.from, 'Loja <loja@teste.com>')
+    assert.match(received[0].body.html, /Confirmar/)
+    status = 403
+    await assert.rejects(mail.send({ to: 'x@teste.com', subject: 's', paragraphs: [] }), (e) => /403: domínio não verificado/.test(e.message) && !e.message.includes(key))
+  } finally {
+    server.close()
+  }
 })

@@ -69,10 +69,56 @@ test('e-book só vai à venda com PDF válido; catálogo não expõe o arquivo',
   assert.equal((await asAdmin('PUT', `/admin/ebooks/${ebook.id}/pdf`, { form: upload(PDF, 'a.pdf') })).body.hasPdf, true)
   await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { active: true } })
   const found = (await api.call('GET', '/catalog')).body.ebooks.find((e) => e.slug === 'catalogo')
-  assert.deepEqual(Object.keys(found), ['id', 'slug', 'title', 'subtitle', 'category', 'image', 'price', 'oldPrice', 'pages', 'recipes', 'badge', 'description', 'includes', 'forWho'])
+  assert.deepEqual(Object.keys(found), ['id', 'slug', 'title', 'subtitle', 'category', 'image', 'price', 'oldPrice', 'pages', 'recipes', 'badge', 'description', 'includes', 'forWho', 'available'])
+  assert.equal(found.available, true)
   assert.equal(found.price, 49.9)
+  assert.equal((await api.call('GET', '/catalog')).body.settings.bundleAvailable, false)
+
+  const { pdfPath } = await api.prisma.ebook.findUniqueOrThrow({ where: { id: ebook.id } })
+  await asAdmin('PATCH', '/admin/settings', { body: { bundlePrice: 99.9, bundleActive: true } })
+  await api.prisma.ebook.update({ where: { id: ebook.id }, data: { pdfPath: null } })
+  const unavailable = (await api.call('GET', '/catalog')).body
+  assert.equal(unavailable.ebooks.find((e) => e.id === ebook.id).available, false)
+  assert.equal(unavailable.settings.bundleAvailable, false)
+  assert.equal((await checkout(await api.customer(), { kind: 'bundle' })).status, 409)
+
+  await api.prisma.ebook.update({ where: { id: ebook.id }, data: { pdfPath } })
+  assert.equal((await api.call('GET', '/catalog')).body.settings.bundleAvailable, true)
+  await asAdmin('PATCH', '/admin/settings', { body: { bundleActive: false, bundlePrice: 0 } })
   assert.equal((await asAdmin('POST', '/admin/ebooks', { body: ebookInput({ price: -1 }) })).status, 400)
   assert.equal((await asAdmin('DELETE', `/admin/ebooks/${ebook.id}`)).status, 204)
+})
+
+test('dois checkouts simultâneos reutilizam o pedido recente; preço ou janela diferentes criam outro', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const preferencesBefore = api.mp.preferences.length
+
+  const [first, second] = await Promise.all([
+    checkout(user, { kind: 'ebook', slug: ebook.slug }),
+    checkout(user, { kind: 'ebook', slug: ebook.slug }),
+  ])
+  assert.equal(first.status, 201)
+  assert.equal(second.status, 201)
+  assert.equal(second.body.orderId, first.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 1)
+  assert.equal(api.mp.preferences.length, preferencesBefore + 1)
+
+  await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { price: 59.9 } })
+  const changedPrice = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  assert.equal(changedPrice.status, 201)
+  assert.notEqual(changedPrice.body.orderId, first.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 2)
+
+  await api.prisma.order.update({
+    where: { id: changedPrice.body.orderId },
+    data: { createdAt: new Date(Date.now() - 61 * 60_000) },
+  })
+  const expiredWindow = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  assert.equal(expiredWindow.status, 201)
+  assert.notEqual(expiredWindow.body.orderId, changedPrice.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 3)
+  await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { active: false } })
 })
 
 test('mídia: imagem real é servida; SVG e path traversal não', async () => {
@@ -105,7 +151,7 @@ test('compra completa: checkout → pagamento → e-mail → download → confir
   assert.deepEqual(await sync(started.body.orderId), { status: 'approved', title: 'Receitas Fit', kind: 'ebook' })
   const item = await api.eventually(async () => (await library(user)).items.find((i) => i.status === 'sent'))
   assert.equal(item.resendsLeft, 3)
-  assert.deepEqual(Object.keys(item), ['id', 'email', 'status', 'error', 'lastSentAt', 'confirmedAt', 'purchasedAt', 'ebook', 'resendsLeft'])
+  assert.deepEqual(Object.keys(item), ['id', 'email', 'status', 'error', 'lastSentAt', 'confirmedAt', 'purchasedAt', 'ebook', 'review', 'resendsLeft'])
 
   const link = new URL(api.mail.outbox.findLast((m) => m.to === user.email).button.url).pathname
   const pdf = await api.call('GET', link)
@@ -202,6 +248,24 @@ test('dois pagamentos do mesmo e-book: reembolsar um mantém o acesso', async ()
   assert.equal((await library(user)).items.length, 1)
 })
 
+test('vários pagamentos no mesmo pedido: só perde o acesso quando todos são reembolsados', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { orderId, payment: first } = await buy(user, ebook)
+  const second = pay(orderId, { date_created: new Date(Date.now() + 1000).toISOString() })
+  await webhook(second.id)
+  first.status = 'refunded'
+  await webhook(first.id)
+  assert.equal((await library(user)).items.length, 1)
+  second.status = 'refunded'
+  await webhook(second.id)
+  assert.equal((await library(user)).items.length, 0)
+  const third = pay(orderId, { date_created: new Date(Date.now() + 2000).toISOString() })
+  await webhook(third.id)
+  assert.equal((await library(user)).items.length, 1, 'pago de novo depois do reembolso')
+  assert.equal((await sync(orderId)).status, 'approved')
+})
+
 test('kit: desligado por padrão, cobre todos os e-books à venda', async () => {
   const user = await api.customer()
   assert.equal((await checkout(user, { kind: 'bundle' })).status, 404)
@@ -242,6 +306,29 @@ test('Mercado Pago fora do ar: checkout 502 e sync devolve o último estado', as
   assert.equal((await sync(randomUUID())).status, 'not_found')
 })
 
+test('conferência também aprova pedido recusado que foi pago depois', async () => {
+  const { OrdersService } = await import('../../dist/orders/orders.service.js')
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { body } = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  pay(body.orderId, { status: 'rejected', date_created: '2026-01-01T00:00:00Z' })
+  assert.equal((await sync(body.orderId)).status, 'rejected')
+  pay(body.orderId)
+  await api.prisma.order.update({ where: { id: body.orderId }, data: { createdAt: new Date(Date.now() - 10 * 60_000) } })
+  await api.app.get(OrdersService).reconcilePending()
+  assert.equal((await library(user)).items.length, 1)
+})
+
+test('entrada inválida responde 4xx em português, com CORS', async () => {
+  assert.equal((await api.call('GET', '/posts/%00')).status, 400)
+  assert.equal((await api.call('POST', '/auth/register', { body: { email: 'nulo@teste.com', password: 'senha-12345', fullName: 'a\u0000b' } })).status, 400)
+  const malformed = await fetch(api.base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://site.test' }, body: '{' })
+  assert.equal(malformed.headers.get('access-control-allow-origin'), 'https://site.test')
+  assert.deepEqual(await malformed.json(), { statusCode: 400, message: 'Requisição inválida.', error: 'Bad Request' })
+  const big = await api.call('POST', '/auth/login', { body: { email: 'x'.repeat(2_000_000) } })
+  assert.deepEqual(big.body, { statusCode: 413, message: 'O conteúdo enviado é grande demais.', error: 'Payload Too Large' })
+})
+
 test('tarefa de conferência aprova pedido cujo webhook se perdeu', async () => {
   const { OrdersService } = await import('../../dist/orders/orders.service.js')
   const user = await api.customer()
@@ -251,4 +338,94 @@ test('tarefa de conferência aprova pedido cujo webhook se perdeu', async () => 
   await api.prisma.order.update({ where: { id: body.orderId }, data: { createdAt: new Date(Date.now() - 10 * 60_000) } })
   await api.app.get(OrdersService).reconcilePending()
   assert.equal((await library(user)).items.length, 1)
+})
+
+test('avaliação: só a dona da compra aprovada envia; o público vê após aprovação', async () => {
+  const user = await api.customer()
+  const stranger = await api.customer()
+  const ebook = await newEbook()
+  const { item } = await buy(user, ebook)
+
+  assert.equal((await api.call('POST', `/purchases/${item.id}/review`, { token: stranger.token, body: { rating: 5, comment: 'Ótimo!' } })).status, 404)
+  const submitted = await api.call('POST', `/purchases/${item.id}/review`, { token: user.token, body: { rating: 5, comment: '  Ótimo!  ' } })
+  assert.equal(submitted.status, 201)
+  assert.equal(submitted.body.status, 'pending')
+  assert.equal(submitted.body.comment, 'Ótimo!')
+  assert.equal((await api.call('GET', `/ebooks/${ebook.slug}/reviews`)).body.total, 0)
+  assert.equal((await api.call('POST', `/purchases/${item.id}/review`, { token: user.token, body: { rating: 4, comment: 'Outra' } })).status, 409)
+
+  const adminReview = (await asAdmin('GET', '/admin/reviews?status=pending')).body.items[0]
+  assert.equal(adminReview.purchaseId, item.id)
+  assert.equal(adminReview.customerEmail, user.email)
+  assert.equal((await asAdmin('PATCH', `/admin/reviews/${submitted.body.id}`, { body: { status: 'approved' } })).status, 200)
+  const visible = await api.call('GET', `/ebooks/${ebook.slug}/reviews`)
+  assert.equal(visible.body.total, 1)
+  assert.equal(visible.body.averageRating, 5)
+  assert.equal(visible.body.items[0].comment, 'Ótimo!')
+})
+
+test('cupom: aplica desconto do servidor e só consome uso após pagamento aprovado', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const { body: coupon } = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'desconto10', type: 'percentage', value: 10, maxUses: 1 },
+  })
+  const started = await checkout(user, { kind: 'ebook', slug: ebook.slug, couponCode: ' desconto10 ' })
+  assert.equal(started.status, 201)
+  const order = await api.prisma.order.findUniqueOrThrow({ where: { id: started.body.orderId } })
+  assert.equal(Number(order.subtotal), 49.9)
+  assert.equal(Number(order.discount), 4.99)
+  assert.equal(Number(order.amount), 44.91)
+  assert.equal(order.couponId, coupon.id)
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 0)
+
+  const preference = api.mp.preferences.at(-1)
+  assert.equal(preference.items[0].unit_price, 44.91)
+  assert.equal(preference.expires, true)
+  assert.ok(new Date(preference.expiration_date_to).getTime() - Date.now() <= 60 * 60_000)
+
+  pay(started.body.orderId, { transaction_amount: 44.91 })
+  assert.equal((await sync(started.body.orderId)).status, 'approved')
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 1)
+  await sync(started.body.orderId)
+  assert.equal((await api.prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })).usedCount, 1)
+  assert.equal((await checkout(await api.customer(), { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 409)
+
+  const free = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'GRATIS100', type: 'percentage', value: 100 },
+  })
+  assert.equal(free.status, 201)
+  assert.equal((await checkout(await api.customer(), { kind: 'ebook', slug: ebook.slug, couponCode: free.body.code })).status, 409)
+})
+
+test('cupom: reserva concorrente expira junto com o checkout', async () => {
+  const ebook = await newEbook()
+  const firstUser = await api.customer()
+  const secondUser = await api.customer()
+  const { body: coupon } = await asAdmin('POST', '/admin/coupons', {
+    body: { code: 'LIMITE1', type: 'fixed', value: 5, maxUses: 1 },
+  })
+
+  const first = await checkout(firstUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })
+  assert.equal(first.status, 201)
+  assert.equal((await checkout(secondUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 409)
+  await api.prisma.couponUse.update({
+    where: { orderId: first.body.orderId },
+    data: { expiresAt: new Date(Date.now() - 1_000) },
+  })
+  assert.equal((await checkout(secondUser, { kind: 'ebook', slug: ebook.slug, couponCode: coupon.code })).status, 201)
+})
+
+test('PDF gravado no formato antigo (só "<uuid>.pdf") continua baixando; caminhos fora da pasta não', async () => {
+  const { StorageService } = await import('../../dist/storage/storage.service.js')
+  const storage = api.app.get(StorageService)
+  const path = await storage.savePdf(PDF)
+  assert.match(path, /^pdf\/[\w-]+\.pdf$/)
+  const legacy = path.replace(/^pdf\//, '')
+  const file = await storage.openPdf(legacy)
+  assert.ok(file, 'abre pelo nome antigo')
+  file.stream.destroy()
+  assert.equal(await storage.openPdf('../package.json'), null)
+  assert.equal(await storage.openPdf(`../media/${legacy}`), null)
+  assert.equal(await storage.openImage(`../pdf/${legacy}`), null)
 })

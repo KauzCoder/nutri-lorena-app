@@ -14,6 +14,10 @@ export interface AuthClient {
   resendConfirmation(email: string): Promise<string>;
   forgotPassword(email: string): Promise<string>;
   signOut(): Promise<void>;
+  /** Exclui a conta logada (exige a senha atual) e encerra a sessão. Ausente no modo antigo (Supabase). */
+  deleteAccount?(currentPassword: string): Promise<void>;
   /** Ausente quando o backend não tem login com Google. */
   signInWithGoogle?(): Promise<void>;
+  /** Login pelo backend com um ID token emitido pelo Google. */
+  signInWithGoogleToken?(idToken: string): Promise<void>;
 }

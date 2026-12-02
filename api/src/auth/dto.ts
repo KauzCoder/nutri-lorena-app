@@ -40,6 +40,14 @@ export class LoginInput extends EmailInput {
   password: string
 }
 
+export class GoogleLoginInput {
+  @ApiProperty({ description: 'ID token retornado pelo fluxo OAuth do Google.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(8192)
+  idToken: string
+}
+
 export class RefreshInput {
   @ApiProperty({ description: 'Refresh token mais recente. Cada um vale para uma única troca.' })
   @IsString()
@@ -75,6 +83,14 @@ export class ChangePasswordInput {
   @MinLength(8, { message: PASSWORD_MIN })
   @MaxLength(128, { message: PASSWORD_MAX })
   newPassword: string
+}
+
+export class DeleteAccountInput {
+  @ApiProperty({ minLength: 8, maxLength: 128, description: 'Confirme sua senha atual para excluir a conta.' })
+  @IsString()
+  @MinLength(8, { message: PASSWORD_MIN })
+  @MaxLength(128, { message: PASSWORD_MAX })
+  currentPassword: string
 }
 
 export class UserDto {

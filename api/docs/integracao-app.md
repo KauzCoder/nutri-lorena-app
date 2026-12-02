@@ -33,6 +33,9 @@ Comportamento da sessão:
 3. Só um 401 do `/auth/refresh` desloga. Falta de internet ou erro do servidor, não.
 4. Sair ou trocar de conta durante uma renovação descarta o resultado e limpa o cache da conta anterior.
 5. Ao tentar entrar sem confirmar o e-mail, a tela oferece reenviar o link.
+6. O login Google envia um ID token à API, que verifica assinatura, audiência e validade antes de abrir a mesma sessão com refresh token. Contas existentes só são vinculadas se o Google confirmar o e-mail.
+
+Para habilitar esse login, configure `GOOGLE_OAUTH_CLIENT_IDS` na API com os IDs OAuth de web, iOS e Android separados por vírgula. No app, defina `EXPO_PUBLIC_GOOGLE_AUTH=1` e os valores `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` e `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`; cada ID público do app também deve constar na lista permitida da API. Não é necessário compartilhar segredo OAuth com o app.
 
 ## Modo antigo
 
@@ -44,5 +47,4 @@ Comportamento da sessão:
 - Contas, conteúdo e pedidos foram [migrados uma vez](migracao-supabase.md); o que mudar no Supabase depois não aparece aqui.
 - O atalho "Abrir painel da loja (site)" ainda abre o painel antigo, que edita o **Supabase**. Nesta API, a
   administração é pelas rotas `/admin` (Swagger).
-- Sem login com Google no modo `nest` (o botão some).
 - O retorno do pagamento usa `nutrilorena://`, que existe no app instalado, não no Expo Go.

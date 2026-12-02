@@ -2,11 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
-import { CheckCircle2, LayoutDashboard, LifeBuoy, LogOut, Mail, RefreshCw } from "lucide-react-native";
+import { CheckCircle2, LayoutDashboard, LifeBuoy, LogOut, Mail, RefreshCw, Star, Trash2 } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api, errorMessage, NeedsWebError, type LibraryItemDto } from "@/api";
+import { auth } from "@/auth";
 import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Field";
 import { Screen } from "@/components/ui/Screen";
 import { ErrorState, Loading, Message } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
@@ -38,6 +40,7 @@ export default function AccountScreen() {
   if (!session)
     return (
       <Message
+        image="breakfast"
         title="Entre para ver suas compras"
         text="Na sua conta ficam os e-books comprados e o status de entrega de cada um."
         action="Entrar ou criar conta"
@@ -51,7 +54,7 @@ export default function AccountScreen() {
   const { items, orders, maxResends } = library.data;
 
   return (
-    <Screen refreshing={library.isRefetching} onRefresh={() => library.refetch()}>
+    <Screen maxWidth={760} refreshing={library.isRefetching} onRefresh={() => library.refetch()}>
       <View style={{ paddingTop: 24 }}>
         <Eyebrow>Área do cliente</Eyebrow>
         <Heading size={32} style={{ marginTop: 6 }}>
@@ -142,7 +145,69 @@ export default function AccountScreen() {
           Sair da conta
         </Button>
       </View>
+
+      {auth.deleteAccount && <DeleteAccount />}
     </Screen>
+  );
+}
+
+/** Exclusão da conta dentro do app (exigida pela App Store e pelo Google Play). */
+function DeleteAccount() {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await auth.deleteAccount!(password);
+      toast.success("Sua conta foi excluída.");
+    } catch (e) {
+      toast.error(errorMessage(e, "Não foi possível excluir a conta agora."));
+      setBusy(false);
+    }
+  }
+
+  if (!open)
+    return (
+      <Button variant="ghost" size="sm" icon={Trash2} style={{ marginTop: 8, alignSelf: "center" }} onPress={() => setOpen(true)}>
+        Excluir minha conta
+      </Button>
+    );
+
+  return (
+    <View style={[styles.card, { marginTop: 16, padding: 20, gap: 12 }]}>
+      <Heading size={18}>Excluir minha conta</Heading>
+      <T size={14} color={colors.mutedForeground} leading={1.45}>
+        Seus dados pessoais são apagados e você perde o acesso aos e-books comprados por este app. Os registros de venda
+        ficam guardados sem seu nome e e-mail, como exige a lei. Não é possível desfazer.
+      </T>
+      <Field
+        label="Confirme sua senha"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <Button variant="destructive" size="sm" icon={Trash2} loading={busy} disabled={password.length < 8} onPress={confirm}>
+          Excluir definitivamente
+        </Button>
+        <Button
+          variant="pill"
+          size="sm"
+          disabled={busy}
+          onPress={() => {
+            setOpen(false);
+            setPassword("");
+          }}
+        >
+          Cancelar
+        </Button>
+      </View>
+    </View>
   );
 }
 
@@ -150,6 +215,8 @@ function PurchaseRow({ item, support, max }: { item: LibraryItemDto; support: st
   const queryClient = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
   const title = item.ebook?.title ?? "E-book";
   const status = STATUS_STYLE[item.status];
 
@@ -227,6 +294,49 @@ function PurchaseRow({ item, support, max }: { item: LibraryItemDto; support: st
           </Button>
         )}
       </View>
+      {item.review ? (
+        <T size={13} color={colors.mutedForeground} style={{ marginTop: 14 }}>
+          {item.review.status === "pending"
+            ? "Sua avaliação está aguardando aprovação."
+            : item.review.status === "approved"
+              ? "Obrigada por avaliar este e-book!"
+              : "Sua avaliação não foi aprovada."}
+        </T>
+      ) : api.submitReview ? (
+        <View style={{ marginTop: 16, gap: 10 }}>
+          <T size={14} weight="semibold">Como foi sua experiência?</T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {Array.from({ length: 5 }, (_, i) => {
+              const rating = i + 1;
+              return (
+                <Pressable key={rating} onPress={() => setReviewRating(rating)} accessibilityRole="button" accessibilityLabel={`${rating} de 5 estrelas`}>
+                  <Star size={24} color={colors.primary} fill={rating <= reviewRating ? colors.primary : "transparent"} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <Field
+            label="Seu comentário"
+            value={reviewComment}
+            onChangeText={setReviewComment}
+            placeholder="Conte o que achou do e-book"
+            multiline
+            maxLength={2000}
+            textAlignVertical="top"
+            style={{ height: 88, paddingTop: 12 }}
+          />
+          <Button
+            size="sm"
+            disabled={busy || !reviewComment.trim()}
+            onPress={() => run(async () => {
+              await api.submitReview!(item.id, { rating: reviewRating, comment: reviewComment.trim() });
+              toast.success("Avaliação enviada para aprovação.");
+            })}
+          >
+            Enviar avaliação
+          </Button>
+        </View>
+      ) : null}
     </View>
   );
 }

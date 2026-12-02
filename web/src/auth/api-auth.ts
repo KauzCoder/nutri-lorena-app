@@ -20,6 +20,11 @@ export const apiAuth: AuthClient = {
     await session.start(tokens, user);
   },
 
+  async signInWithGoogleToken(idToken) {
+    const { user, ...tokens } = await request<TokenPair & { user: SessionUser }>("POST", "/auth/google", { body: { idToken } });
+    await session.start(tokens, user);
+  },
+
   async signUp({ email, password, name }) {
     return (await request<{ message: string }>("POST", "/auth/register", { body: { email, password, fullName: name } })).message;
   },
@@ -30,6 +35,12 @@ export const apiAuth: AuthClient = {
 
   async forgotPassword(email) {
     return (await request<{ message: string }>("POST", "/auth/forgot-password", { body: { email } })).message;
+  },
+
+  async deleteAccount(currentPassword) {
+    await session.authorized((token) => request("DELETE", "/auth/me", { body: { currentPassword }, token }));
+    // O servidor já apagou as sessões: só falta limpar o aparelho.
+    await session.end();
   },
 
   async signOut() {

@@ -16,6 +16,9 @@ export const env = {
   apiMode,
   apiUrl: read("EXPO_PUBLIC_API_URL", process.env.EXPO_PUBLIC_API_URL, "http://localhost:3333").replace(/\/$/, ""),
   googleAuth: process.env.EXPO_PUBLIC_GOOGLE_AUTH === "1",
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? "",
+  googleIosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() ?? "",
+  googleAndroidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim() ?? "",
 };
 
 export const SCHEDULE_URL = "https://nutrilorenamendes.com.br/";

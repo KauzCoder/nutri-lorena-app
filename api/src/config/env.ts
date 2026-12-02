@@ -35,6 +35,8 @@ const schema = z
     /** Tolerância para o app que perdeu a resposta da renovação ou renovou duas vezes ao mesmo tempo. */
     REFRESH_REUSE_GRACE_SECONDS: int(10, 0),
     SESSION_MAX_DAYS: int(180),
+    /** Client IDs autorizados a enviar ID tokens do Google, separados por vírgula. */
+    GOOGLE_OAUTH_CLIENT_IDS: optional(z.string()),
 
     SMTP_HOST: optional(z.string()),
     SMTP_PORT: int(587),
@@ -42,6 +44,9 @@ const schema = z
     SMTP_USER: optional(z.string()),
     SMTP_PASSWORD: optional(z.string()),
     MAIL_FROM: z.string().default('Nutri Lorena Mendes <nao-responda@localhost>'),
+    /** Envio pela API HTTP do Resend. Quando definida, tem prioridade sobre o SMTP. */
+    RESEND_API_KEY: optional(z.string().startsWith('re_', 'deve começar com re_')),
+    RESEND_API_URL: z.preprocess(emptyToUndefined, url.default('https://api.resend.com')),
 
     MP_API_URL: z.preprocess(emptyToUndefined, url.default('https://api.mercadopago.com')),
     MP_ACCESS_TOKEN: optional(z.string()),
@@ -59,7 +64,7 @@ const schema = z
     if (env.NODE_ENV !== 'production') return
     const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     if (!env.PUBLIC_URL.startsWith('https://')) fail('PUBLIC_URL', 'em produção precisa ser https')
-    if (!env.SMTP_HOST) fail('SMTP_HOST', 'obrigatório em produção (confirmação de conta e entrega do PDF)')
+    if (!env.SMTP_HOST && !env.RESEND_API_KEY) fail('SMTP_HOST', 'obrigatório em produção, ou RESEND_API_KEY (confirmação de conta e entrega do PDF)')
     if (!env.MP_ACCESS_TOKEN) fail('MP_ACCESS_TOKEN', 'obrigatório em produção')
     if (!env.MP_WEBHOOK_SECRET) fail('MP_WEBHOOK_SECRET', 'obrigatório em produção')
     if (!env.THROTTLE_ENABLED) fail('THROTTLE_ENABLED', 'não pode ser desligado em produção')

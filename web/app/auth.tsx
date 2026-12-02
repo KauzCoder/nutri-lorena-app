@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError, errorMessage } from "@/api";
 import { auth } from "@/auth";
+import { GoogleLoginButton } from "@/auth/GoogleLoginButton";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -66,6 +67,7 @@ export default function AuthScreen() {
       if (!message) return;
       toast.success(message);
       setMode("entrar");
+      setUnconfirmed(true);
     }, "Não foi possível criar sua conta agora.");
   }
 
@@ -78,6 +80,16 @@ export default function AuthScreen() {
   }
 
   const resend = () => run(async () => toast.success(await auth.resendConfirmation(email.trim())), "Não foi possível enviar o e-mail agora.");
+  const platformGoogleClientId = Platform.OS === "web"
+    ? env.googleWebClientId
+    : Platform.OS === "ios"
+      ? env.googleIosClientId
+      : env.googleAndroidClientId;
+  const showGoogle = env.googleAuth && (
+    env.apiMode === "nest"
+      ? Boolean(auth.signInWithGoogleToken && platformGoogleClientId)
+      : Boolean(auth.signInWithGoogle)
+  );
 
   async function google() {
     setBusy(true);
@@ -104,11 +116,15 @@ export default function AuthScreen() {
         </View>
 
         <View style={styles.card}>
-          {env.googleAuth && auth.signInWithGoogle && (
+          {showGoogle && (
             <>
-              <Button variant="pill" size="lg" disabled={busy} onPress={google}>
-                Continuar com Google
-              </Button>
+              {env.apiMode === "nest" ? (
+                <GoogleLoginButton disabled={busy} onBusyChange={setBusy} />
+              ) : (
+                <Button variant="pill" size="lg" disabled={busy} onPress={google}>
+                  Continuar com Google
+                </Button>
+              )}
               <View style={styles.divider}>
                 <View style={styles.line} />
                 <T size={12} color={colors.mutedForeground}>
@@ -165,9 +181,18 @@ export default function AuthScreen() {
                   Esqueci minha senha
                 </T>
                 {unconfirmed && (
-                  <T size={14} weight="medium" color={colors.highlight} align="center" onPress={resend} accessibilityRole="button">
-                    Reenviar e-mail de confirmação
-                  </T>
+                  <View style={styles.notice}>
+                    <T size={14} weight="semibold">
+                      Confirme seu e-mail para entrar
+                    </T>
+                    <T size={13} color={colors.mutedForeground} leading={1.45}>
+                      Enviamos um link para {email.trim() || "o seu e-mail"}. Abra o link, toque em "Confirmar e-mail" e depois entre aqui com
+                      a sua senha. Não chegou? Confira a caixa de spam ou peça outro link.
+                    </T>
+                    <Button variant="pill" size="sm" disabled={busy || !email.trim()} onPress={resend} style={{ alignSelf: "flex-start" }}>
+                      Reenviar e-mail de confirmação
+                    </Button>
+                  </View>
                 )}
               </>
             ) : (
@@ -187,7 +212,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.xxxl, backgroundColor: colors.card, padding: 22, ...shadow.soft },
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
+  notice: { gap: 8, borderRadius: radius.lg, backgroundColor: colors.muted, padding: 14 },
   segment: { flexDirection: "row", backgroundColor: colors.muted, borderRadius: radius.full, padding: 4 },
-  segmentItem: { flex: 1, height: 38, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
+  segmentItem: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   segmentActive: { backgroundColor: colors.card, ...shadow.soft },
 });

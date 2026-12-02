@@ -3,7 +3,7 @@ import { SECOND } from '../common/time.js'
 import { Env } from '../config/env.js'
 import type { Payment } from './payment-status.js'
 
-export type PreferenceInput = { orderId: string; title: string; amount: number; email: string }
+export type PreferenceInput = { orderId: string; title: string; amount: number; email: string; expiresAt?: Date }
 type Preference = { id: string; init_point: string; sandbox_init_point?: string }
 
 export class MercadoPagoError extends Error {
@@ -24,7 +24,7 @@ export class MercadoPagoService {
     return !!this.env.MP_ACCESS_TOKEN
   }
 
-  async createPreference({ orderId, title, amount, email }: PreferenceInput): Promise<{ id: string; url: string }> {
+  async createPreference({ orderId, title, amount, email, expiresAt }: PreferenceInput): Promise<{ id: string; url: string }> {
     const publicHttps = this.env.PUBLIC_URL.startsWith('https://')
     const back = `${this.env.PUBLIC_URL}/checkout/return?pedido=${orderId}`
     const preference = await this.request<Preference>('POST', '/checkout/preferences', {
@@ -34,6 +34,13 @@ export class MercadoPagoService {
         payer: { email },
         external_reference: orderId,
         back_urls: { success: back, pending: back, failure: back },
+        ...(expiresAt
+          ? {
+              expires: true,
+              expiration_date_from: new Date().toISOString(),
+              expiration_date_to: expiresAt.toISOString(),
+            }
+          : {}),
         // O Mercado Pago só aceita retorno automático e webhook em endereço https público.
         ...(publicHttps ? { auto_return: 'approved', notification_url: `${this.env.PUBLIC_URL}/webhooks/mercadopago` } : {}),
       },

@@ -85,6 +85,51 @@
         ]
       }
     },
+    "/auth/google": {
+      "post": {
+        "description": "Valida o ID token do Google e abre uma sessão normal da API.",
+        "operationId": "AuthController_loginWithGoogle",
+        "parameters": [
+          {
+            "name": "user-agent",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleLoginInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido ou e-mail não confirmado pelo Google."
+          }
+        },
+        "summary": "Entrar com Google",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
     "/auth/refresh": {
       "post": {
         "description": "Troca o refresh token por um novo par. O anterior deixa de valer; reapresentá-lo depois da tolerância encerra a sessão.",
@@ -196,6 +241,64 @@
           }
         ],
         "summary": "Dados da conta",
+        "tags": [
+          "Autenticação"
+        ]
+      },
+      "delete": {
+        "description": "Exige a senha atual; preserva vendas anonimizadas e impede excluir a última administradora.",
+        "operationId": "AuthController_deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "409": {
+            "description": "A última administradora não pode ser excluída."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Excluir a própria conta",
+        "tags": [
+          "Autenticação"
+        ]
+      }
+    },
+    "/auth/me/export": {
+      "get": {
+        "operationId": "AuthController_exportPersonalData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Dados pessoais e histórico da conta, sem hashes de senha ou tokens."
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Exportar os dados da própria conta em JSON",
         "tags": [
           "Autenticação"
         ]
@@ -986,6 +1089,174 @@
         ]
       }
     },
+    "/admin/coupons": {
+      "get": {
+        "operationId": "AdminCouponsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCouponsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar cupons e usos aprovados",
+        "tags": [
+          "Admin · Cupons"
+        ]
+      },
+      "post": {
+        "operationId": "AdminCouponsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCouponInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCouponDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          },
+          "409": {
+            "description": "Código já existe."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Criar cupom",
+        "tags": [
+          "Admin · Cupons"
+        ]
+      }
+    },
+    "/admin/coupons/{id}": {
+      "patch": {
+        "operationId": "AdminCouponsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCouponInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCouponDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          },
+          "404": {
+            "description": "Cupom não encontrado."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Editar cupom",
+        "tags": [
+          "Admin · Cupons"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminCouponsController_deactivate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          },
+          "404": {
+            "description": "Cupom não encontrado."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Desativar cupom sem apagar o histórico",
+        "tags": [
+          "Admin · Cupons"
+        ]
+      }
+    },
     "/media/{path}": {
       "get": {
         "operationId": "MediaController_get",
@@ -1530,6 +1801,198 @@
         ]
       }
     },
+    "/ebooks/{slug}/reviews": {
+      "get": {
+        "operationId": "ReviewsController_list",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EbookReviewsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Listar avaliações aprovadas de um e-book",
+        "tags": [
+          "Avaliações"
+        ]
+      }
+    },
+    "/purchases/{id}/review": {
+      "post": {
+        "operationId": "ReviewsController_create",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Avaliação enviada para moderação."
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "404": {
+            "description": "Compra inexistente, de outra pessoa, reembolsada ou não aprovada."
+          },
+          "409": {
+            "description": "Já existe uma avaliação para esta compra."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Avaliar um e-book comprado e aprovado",
+        "tags": [
+          "Avaliações"
+        ]
+      }
+    },
+    "/admin/reviews": {
+      "get": {
+        "operationId": "AdminReviewsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "object"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "object"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminReviewsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Listar avaliações para moderação",
+        "tags": [
+          "Admin · Avaliações"
+        ]
+      }
+    },
+    "/admin/reviews/{id}": {
+      "patch": {
+        "operationId": "AdminReviewsController_moderate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewStatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Avaliação moderada."
+          },
+          "401": {
+            "description": "Access token ausente, inválido, expirado ou sessão encerrada."
+          },
+          "403": {
+            "description": "Seu perfil não tem acesso."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Aprovar ou rejeitar uma avaliação",
+        "tags": [
+          "Admin · Avaliações"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -1685,6 +2148,18 @@
           "user"
         ]
       },
+      "GoogleLoginInput": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "ID token retornado pelo fluxo OAuth do Google."
+          }
+        },
+        "required": [
+          "idToken"
+        ]
+      },
       "RefreshInput": {
         "type": "object",
         "properties": {
@@ -1723,6 +2198,20 @@
           "refreshToken",
           "expiresIn",
           "tokenType"
+        ]
+      },
+      "DeleteAccountInput": {
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Confirme sua senha atual para excluir a conta."
+          }
+        },
+        "required": [
+          "currentPassword"
         ]
       },
       "SessionDto": {
@@ -2112,6 +2601,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Ativo e com PDF disponível para compra."
           }
         },
         "required": [
@@ -2128,7 +2621,8 @@
           "badge",
           "description",
           "includes",
-          "forWho"
+          "forWho",
+          "available"
         ]
       },
       "StoreSettingsDto": {
@@ -2146,6 +2640,10 @@
           "bundleActive": {
             "type": "boolean"
           },
+          "bundleAvailable": {
+            "type": "boolean",
+            "description": "Kit ativo, com preço válido e PDF em todos os e-books ativos."
+          },
           "supportEmail": {
             "type": "string"
           }
@@ -2155,6 +2653,7 @@
           "bundleDescription",
           "bundlePrice",
           "bundleActive",
+          "bundleAvailable",
           "supportEmail"
         ]
       },
@@ -2237,6 +2736,10 @@
               "type": "string"
             }
           },
+          "available": {
+            "type": "boolean",
+            "description": "Ativo e com PDF disponível para compra."
+          },
           "active": {
             "type": "boolean",
             "description": "À venda. Só é aceito com PDF enviado."
@@ -2271,6 +2774,7 @@
           "description",
           "includes",
           "forWho",
+          "available",
           "active",
           "sortOrder",
           "hasPdf",
@@ -2477,6 +2981,153 @@
           }
         }
       },
+      "AdminCouponDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "number"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "maxUses": {
+            "type": "number",
+            "nullable": true
+          },
+          "usedCount": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "type",
+          "value",
+          "validFrom",
+          "validUntil",
+          "maxUses",
+          "usedCount",
+          "active"
+        ]
+      },
+      "AdminCouponsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminCouponDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateCouponInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "BEMVINDO10",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "description": "Percentual entre 0 e 100 ou valor fixo em reais."
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "object",
+            "format": "date-time",
+            "nullable": true
+          },
+          "maxUses": {
+            "type": "object",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Nulo = sem limite de usos."
+          }
+        },
+        "required": [
+          "code",
+          "type",
+          "value"
+        ]
+      },
+      "UpdateCouponInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "percentage",
+              "fixed"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "description": "Percentual entre 0 e 100 ou valor fixo em reais."
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validUntil": {
+            "type": "object",
+            "format": "date-time",
+            "nullable": true
+          },
+          "maxUses": {
+            "type": "object",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Nulo = sem limite de usos."
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
       "MediaDto": {
         "type": "object",
         "properties": {
@@ -2512,6 +3163,10 @@
             ],
             "default": "app",
             "description": "Para onde voltar depois do pagamento."
+          },
+          "couponCode": {
+            "type": "string",
+            "example": "BEMVINDO10"
           }
         },
         "required": [
@@ -2580,8 +3235,18 @@
               "bundle"
             ]
           },
+          "subtotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
           "amount": {
             "type": "number"
+          },
+          "couponCode": {
+            "type": "string",
+            "nullable": true
           },
           "status": {
             "type": "string",
@@ -2623,7 +3288,10 @@
           "id",
           "title",
           "kind",
+          "subtotal",
+          "discount",
           "amount",
+          "couponCode",
           "status",
           "environment",
           "customerName",
@@ -2678,6 +3346,22 @@
           "category"
         ]
       },
+      "LibraryReviewDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "LibraryItemDto": {
         "type": "object",
         "properties": {
@@ -2724,6 +3408,16 @@
               }
             ]
           },
+          "review": {
+            "nullable": true,
+            "description": "Estado da avaliação enviada para esta compra.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryReviewDto"
+              }
+            ]
+          },
           "resendsLeft": {
             "type": "number"
           }
@@ -2737,6 +3431,7 @@
           "confirmedAt",
           "purchasedAt",
           "ebook",
+          "review",
           "resendsLeft"
         ]
       },
@@ -2937,6 +3632,171 @@
         "required": [
           "sent",
           "error"
+        ]
+      },
+      "EbookReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rating",
+          "comment",
+          "createdAt"
+        ]
+      },
+      "EbookReviewsDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "averageRating": {
+            "type": "number",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EbookReviewDto"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "averageRating",
+          "items"
+        ]
+      },
+      "CreateReviewInput": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "rating",
+          "comment"
+        ]
+      },
+      "AdminReviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "moderatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "purchaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ebookTitle": {
+            "type": "string"
+          },
+          "ebookSlug": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "customerEmail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rating",
+          "comment",
+          "createdAt",
+          "status",
+          "moderatedAt",
+          "purchaseId",
+          "ebookTitle",
+          "ebookSlug",
+          "customerName",
+          "customerEmail"
+        ]
+      },
+      "AdminReviewsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminReviewDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "ReviewStatusInput": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          }
+        },
+        "required": [
+          "status"
         ]
       }
     }

@@ -39,6 +39,12 @@ export class JobsService {
       await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } })
       await this.prisma.userToken.deleteMany({ where: { expiresAt: { lt: now } } })
       await this.prisma.downloadLink.deleteMany({ where: { expiresAt: { lt: month } } })
+      await this.prisma.throttleCounter.deleteMany({
+        where: {
+          expiresAt: { lte: now },
+          OR: [{ blockedUntil: null }, { blockedUntil: { lte: now } }],
+        },
+      })
     })
   }
 

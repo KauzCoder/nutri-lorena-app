@@ -13,8 +13,8 @@ export function DiscountRing({ value }: { value: number }) {
         <Circle cx={26} cy={26} r={r} fill="none" strokeWidth={4} stroke={colors.inkBorder} />
         <Circle cx={26} cy={26} r={r} fill="none" strokeWidth={4} strokeLinecap="round" strokeDasharray={`${(c * value) / 100} ${c}`} stroke={colors.primary} />
       </Svg>
-      <View style={{ ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" }}>
-        <T size={12} weight="bold" color={colors.primary}>
+      <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+        <T size={12} weight="bold" color={colors.primaryOnDark}>
           -{value}%
         </T>
       </View>

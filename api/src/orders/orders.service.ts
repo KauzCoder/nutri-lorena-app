@@ -1,17 +1,21 @@
 import { BadGatewayException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
 import type { AuthUser } from '../auth/decorators.js'
 import { skipTake } from '../common/pagination.js'
-import { DAY, fromNow, MINUTE } from '../common/time.js'
+import { DAY, fromNow, MINUTE, SECOND } from '../common/time.js'
 import { Env } from '../config/env.js'
+import { isBundleAvailable, isEbookAvailable } from '../catalog/availability.js'
+import { CouponsService } from '../coupons/coupons.module.js'
 import { DeliveryService } from '../delivery/delivery.service.js'
 import type { Order } from '../generated/prisma/client.js'
 import { MercadoPagoService } from '../payments/mercado-pago.service.js'
 import { summarizePayments, type Outcome, type Payment } from '../payments/payment-status.js'
 import { PrismaService, type Tx } from '../prisma/prisma.module.js'
+import { isAnonymizedEmail } from '../auth/privacy.js'
 import type { AdminOrdersDto, AdminOrdersQuery, CheckoutInput, CheckoutResultDto, OrderSyncDto } from './orders.dto.js'
 
 /** Aprovado ou reembolsado: consultar o pagamento de novo não muda o que a tela mostra. */
 const isSettled = (order: Order) => order.approvedAt !== null
+const PENDING_ORDER_REUSE_WINDOW = 60 * MINUTE
 
 @Injectable()
 export class OrdersService {
@@ -22,32 +26,93 @@ export class OrdersService {
     private readonly mercadoPago: MercadoPagoService,
     private readonly delivery: DeliveryService,
     private readonly env: Env,
+    private readonly coupons: CouponsService,
   ) {}
 
   /** Cria o pedido com o preço do servidor (nunca do app) e a página de pagamento. */
   async checkout(user: AuthUser, input: CheckoutInput): Promise<CheckoutResultDto> {
     if (!this.mercadoPago.configured) throw new ServiceUnavailableException('O pagamento ainda não está disponível.')
-    const product = input.kind === 'ebook' ? await this.ebookProduct(user.id, input.slug!) : await this.bundleProduct(user.id)
-    const order = await this.prisma.order.create({
-      data: {
-        userId: user.id,
-        kind: input.kind,
-        title: product.title,
-        amount: product.amount,
-        environment: this.env.MP_ENVIRONMENT,
-        platform: input.platform,
-        items: { create: product.ebookIds.map((ebookId) => ({ ebookId })) },
-      },
-    })
-    try {
-      const preference = await this.mercadoPago.createPreference({ orderId: order.id, title: product.title, amount: product.amount, email: user.email })
-      await this.prisma.order.update({ where: { id: order.id }, data: { preferenceId: preference.id } })
-      return { url: preference.url, orderId: order.id }
-    } catch (error) {
-      this.log.error(`Pedido ${order.id}: ${error instanceof Error ? error.message : error}`)
-      await this.prisma.order.update({ where: { id: order.id }, data: { status: 'cancelled' } })
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      // Serializa cliques da mesma conta até a preferência idempotente estar pronta.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`
+      const product = input.kind === 'ebook'
+        ? await this.ebookProduct(tx, user.id, input.slug!)
+        : await this.bundleProduct(tx, user.id)
+      const productIds = [...product.ebookIds].sort()
+      const couponCode = input.couponCode?.trim().toUpperCase() ?? null
+      const now = new Date()
+      const pendingOrders = await tx.order.findMany({
+        where: {
+          userId: user.id,
+          kind: input.kind,
+          status: 'pending',
+          subtotal: product.amount,
+          platform: input.platform,
+          createdAt: { gte: fromNow(-PENDING_ORDER_REUSE_WINDOW) },
+        },
+        include: {
+          items: { select: { ebookId: true } },
+          couponUse: { select: { status: true, expiresAt: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      })
+      const existing = pendingOrders.find((order) => {
+        const orderIds = order.items.map(({ ebookId }) => ebookId).sort()
+        const sameProduct = orderIds.length === productIds.length && orderIds.every((id, index) => id === productIds[index])
+        const sameCoupon = order.couponCode === couponCode
+        const reservationIsActive = !couponCode || (order.couponUse?.status === 'reserved' && order.couponUse.expiresAt > now)
+        return sameProduct && sameCoupon && reservationIsActive
+      })
+      const created = !existing
+      const quote = existing
+        ? null
+        : couponCode
+          ? await this.coupons.quote(tx, couponCode, product.amount)
+          : { couponId: null, couponCode: null, subtotal: product.amount, discount: 0, amount: product.amount }
+      const reservationExpiresAt = couponCode && !existing
+        ? new Date(Date.now() + PENDING_ORDER_REUSE_WINDOW)
+        : existing?.couponUse?.expiresAt
+      const order = existing ?? await tx.order.create({
+        data: {
+          userId: user.id,
+          kind: input.kind,
+          title: product.title,
+          subtotal: quote!.subtotal,
+          discount: quote!.discount,
+          amount: quote!.amount,
+          couponId: quote!.couponId,
+          couponCode: quote!.couponCode,
+          environment: this.env.MP_ENVIRONMENT,
+          platform: input.platform,
+          items: { create: product.ebookIds.map((ebookId) => ({ ebookId })) },
+        },
+      })
+      if (created && quote?.couponId && reservationExpiresAt) {
+        await this.coupons.reserve(tx, quote.couponId, order.id, reservationExpiresAt)
+      }
+
+      try {
+        const preference = await this.mercadoPago.createPreference({
+          orderId: order.id,
+          title: order.title,
+          amount: Number(order.amount),
+          email: user.email,
+          expiresAt: order.couponId ? reservationExpiresAt : undefined,
+        })
+        if (order.preferenceId !== preference.id) {
+          await tx.order.update({ where: { id: order.id }, data: { preferenceId: preference.id } })
+        }
+        return { url: preference.url, orderId: order.id }
+      } catch (error) {
+        if (created) await tx.order.update({ where: { id: order.id }, data: { status: 'cancelled' } })
+        return { error, orderId: order.id }
+      }
+    }, { maxWait: 5 * SECOND, timeout: 15 * SECOND })
+    if ('error' in outcome) {
+      this.log.error(`Pedido ${outcome.orderId}: ${outcome.error instanceof Error ? outcome.error.message : outcome.error}`)
       throw new BadGatewayException('Não foi possível iniciar o pagamento. Tente novamente.')
     }
+    return outcome
   }
 
   /** Consulta o pagamento e devolve o estado do pedido. Se o Mercado Pago falhar, vale o último estado salvo. */
@@ -63,22 +128,24 @@ export class OrdersService {
     const payment = await this.mercadoPago.getPayment(paymentId)
     const order = payment?.external_reference ? await this.findByReference(payment.external_reference) : null
     if (!payment || !order) return
-    // A busca pode demorar a indexar: a consulta direta garante o dado mais recente deste pagamento.
+    // A busca pode demorar a indexar: a consulta direta garante o dado mais recente deste pagamento
+    // e de qualquer outro que ainda apareça como aprovado (pode já ter sido reembolsado).
     const others = (await this.mercadoPago.findPayments(order.id)).filter((p) => String(p.id) !== String(payment.id))
-    await this.apply(order.id, [payment, ...others])
+    const fresh = await Promise.all(others.map(async (p) => (p.status === 'approved' ? ((await this.mercadoPago.getPayment(String(p.id))) ?? p) : p)))
+    await this.apply(order.id, [payment, ...fresh])
   }
 
-  /** Rede de segurança para webhooks perdidos. */
+  /** Rede de segurança para webhooks perdidos. Inclui recusados: a cliente pode tentar de novo no mesmo pedido. */
   async reconcilePending() {
     if (!this.mercadoPago.configured) return
     const orders = await this.prisma.order.findMany({
-      where: { approvedAt: null, status: 'pending', preferenceId: { not: null }, createdAt: { gt: fromNow(-4 * DAY), lt: fromNow(-2 * MINUTE) } },
+      where: { approvedAt: null, preferenceId: { not: null }, createdAt: { gt: fromNow(-4 * DAY), lt: fromNow(-2 * MINUTE) } },
       orderBy: { updatedAt: 'asc' },
       take: 50,
     })
     for (const order of orders) {
       await this.reconcile(order)
-      await this.prisma.order.updateMany({ where: { id: order.id, status: 'pending' }, data: { updatedAt: new Date() } })
+      await this.prisma.order.updateMany({ where: { id: order.id, approvedAt: null }, data: { updatedAt: new Date() } })
     }
   }
 
@@ -102,7 +169,10 @@ export class OrdersService {
         id: o.id,
         title: o.title,
         kind: o.kind,
+        subtotal: Number(o.subtotal),
+        discount: Number(o.discount),
         amount: Number(o.amount),
+        couponCode: o.couponCode,
         status: o.status,
         environment: o.environment,
         customerName: o.user.fullName,
@@ -143,24 +213,35 @@ export class OrdersService {
   private async transition(tx: Tx, order: Order, { status, payment }: Outcome): Promise<string[]> {
     const paymentId = String(payment.id)
     if (status === 'refunded') {
-      // Reembolso só desfaz uma aprovação do mesmo pagamento; depois disso o pedido é definitivo.
+      // Reembolso só desfaz uma aprovação do mesmo pagamento.
       if (order.status === 'cancelled' || (order.approvedAt && order.paymentId !== paymentId)) return []
       await tx.order.update({ where: { id: order.id }, data: { status: 'cancelled', paymentId, approvedAt: order.approvedAt ?? new Date() } })
       await this.revokePurchases(tx, order.id)
       return []
     }
-    if (isSettled(order)) return []
+    if (isSettled(order)) {
+      // Depois de aprovado ou reembolsado, só importa outro pagamento aprovado do mesmo pedido.
+      if (status !== 'approved' || order.paymentId === paymentId) return []
+      if (order.status === 'approved') {
+        // Guarda o pagamento que sustenta o acesso, para o reembolso dele ser reconhecido.
+        await tx.order.update({ where: { id: order.id }, data: { paymentId } })
+        return []
+      }
+      // Reembolsado e pago de novo com outro pagamento: libera abaixo.
+    }
     if (status !== 'approved') {
       await tx.order.update({ where: { id: order.id }, data: { status, paymentId } })
       return []
     }
     await tx.order.update({ where: { id: order.id }, data: { status, paymentId, approvedAt: new Date() } })
+    await this.coupons.approveUse(tx, order.id)
     return this.grantPurchases(tx, order)
   }
 
   /** Libera os e-books do pedido. Devolve as compras que precisam de envio. */
   private async grantPurchases(tx: Tx, order: Order) {
     const { email } = await tx.user.findUniqueOrThrow({ where: { id: order.userId } })
+    if (isAnonymizedEmail(email)) return []
     const items = await tx.orderItem.findMany({ where: { orderId: order.id }, orderBy: { ebookId: 'asc' } })
     const released: string[] = []
     for (const { ebookId } of items) {
@@ -190,27 +271,28 @@ export class OrdersService {
     }
   }
 
-  private async ebookProduct(userId: string, slug: string) {
-    const ebook = await this.prisma.ebook.findFirst({ where: { slug, active: true } })
+  private async ebookProduct(tx: Tx, userId: string, slug: string) {
+    const ebook = await tx.ebook.findFirst({ where: { slug, active: true } })
     if (!ebook) throw new NotFoundException('E-book não encontrado.')
-    if (!ebook.pdfPath) throw new ConflictException('Este e-book ainda não está disponível para compra.')
-    if ((await this.ownedIds(userId)).has(ebook.id)) throw new ConflictException('Você já tem este e-book. Ele está em Minhas compras.')
+    if (!isEbookAvailable(ebook)) throw new ConflictException('Este e-book ainda não está disponível para compra.')
+    if ((await this.ownedIds(tx, userId)).has(ebook.id)) throw new ConflictException('Você já tem este e-book. Ele está em Minhas compras.')
     return { title: ebook.title, amount: Number(ebook.price), ebookIds: [ebook.id] }
   }
 
-  private async bundleProduct(userId: string) {
-    const settings = await this.prisma.storeSettings.findUniqueOrThrow({ where: { id: 1 } })
-    const ebooks = await this.prisma.ebook.findMany({ where: { active: true } })
-    if (!settings.bundleActive || ebooks.length === 0) throw new NotFoundException('O kit não está disponível no momento.')
-    // O kit promete todos os e-books da loja: não vende se faltar o arquivo de algum.
-    if (ebooks.some((e) => !e.pdfPath)) throw new ConflictException('O kit ainda não está disponível para compra.')
-    const owned = await this.ownedIds(userId)
+  private async bundleProduct(tx: Tx, userId: string) {
+    const settings = await tx.storeSettings.findUniqueOrThrow({ where: { id: 1 } })
+    const ebooks = await tx.ebook.findMany({ where: { active: true } })
+    if (!settings.bundleActive || Number(settings.bundlePrice) <= 0 || ebooks.length === 0) {
+      throw new NotFoundException('O kit não está disponível no momento.')
+    }
+    if (!isBundleAvailable(settings, ebooks)) throw new ConflictException('O kit ainda não está disponível para compra.')
+    const owned = await this.ownedIds(tx, userId)
     if (ebooks.every((e) => owned.has(e.id))) throw new ConflictException('Você já tem todos os e-books do kit.')
     return { title: settings.bundleTitle, amount: Number(settings.bundlePrice), ebookIds: ebooks.map((e) => e.id) }
   }
 
-  private async ownedIds(userId: string) {
-    const purchases = await this.prisma.purchase.findMany({ where: { userId, revokedAt: null }, select: { ebookId: true } })
+  private async ownedIds(tx: Tx, userId: string) {
+    const purchases = await tx.purchase.findMany({ where: { userId, revokedAt: null }, select: { ebookId: true } })
     return new Set(purchases.map((p) => p.ebookId))
   }
 

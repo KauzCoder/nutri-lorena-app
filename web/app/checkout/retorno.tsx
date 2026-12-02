@@ -21,7 +21,7 @@ export default function ReturnScreen() {
 
   if (status === "approved")
     return (
-      <Result icon={CheckCircle2} iconColor={colors.primary} title="Pagamento aprovado!" action="Ver minhas compras" onAction={goAccount}>
+      <Result icon={CheckCircle2} iconColor={colors.primaryStrong} title="Pagamento aprovado!" action="Ver minhas compras" onAction={goAccount}>
         Obrigada pela compra de{" "}
         <T weight="bold" color={colors.foreground}>
           {data?.title}

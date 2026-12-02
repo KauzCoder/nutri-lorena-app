@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { BookOpen, Newspaper, UserRound } from "lucide-react-native";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { T } from "@/components/ui/Typography";
 import { SCHEDULE_URL } from "@/lib/env";
@@ -20,6 +20,22 @@ function Brand() {
   );
 }
 
+function ScheduleButton() {
+  const { width } = useWindowDimensions();
+  return (
+    <Button
+      size="sm"
+      rounded
+      style={{ marginRight: 16 }}
+      accessibilityLabel="Agendar consulta com a nutricionista"
+      accessibilityHint="Abre o site de agendamento"
+      onPress={() => openWeb(SCHEDULE_URL)}
+    >
+      {width < 400 ? "Agendar" : "Agendar consulta"}
+    </Button>
+  );
+}
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -28,11 +44,7 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTitleAlign: "left",
         headerTitle: () => <Brand />,
-        headerRight: () => (
-          <Button size="sm" rounded style={{ marginRight: 16 }} onPress={() => openWeb(SCHEDULE_URL)}>
-            Agendar consulta
-          </Button>
-        ),
+        headerRight: () => <ScheduleButton />,
         tabBarActiveTintColor: colors.highlight,
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },

@@ -15,7 +15,6 @@ export async function createApp(options: NestApplicationOptions = {}) {
   const https = env.PUBLIC_URL.startsWith('https://')
 
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS)
-  app.useBodyParser('json', { limit: '1mb' })
   app.use(
     helmet({
       // As imagens de /media são usadas pelo app web, em outra origem.
@@ -27,6 +26,8 @@ export async function createApp(options: NestApplicationOptions = {}) {
   // Aplicativo nativo não usa CORS; a lista vale para navegadores.
   const origins = [env.WEB_URL, ...env.CORS_ORIGINS.split(',')].map((o) => o?.trim()).filter((o): o is string => !!o)
   app.enableCors({ origin: origins, allowedHeaders: ['Authorization', 'Content-Type', 'Accept'] })
+  // Depois do CORS: o navegador também precisa conseguir ler os erros de corpo inválido.
+  app.useBodyParser('json', { limit: '1mb' })
   app.useGlobalPipes(validationPipe())
   app.enableShutdownHooks()
   if (env.SWAGGER_ENABLED) setupSwagger(app)

@@ -15,6 +15,10 @@ erDiagram
   orders ||--o{ purchases : libera
   purchases ||--o{ delivery_attempts : envia
   purchases ||--o{ download_links : gera
+  purchases ||--o| ebook_reviews : avalia
+  coupons ||--o{ orders : aplica
+  coupons ||--o{ coupon_uses : reserva
+  orders ||--o| coupon_uses : consome
 ```
 
 | Tabela              | Guarda                                                                   |
@@ -26,9 +30,12 @@ erDiagram
 | `posts`             | Artigos                                                                  |
 | `ebooks`            | Produtos. `pdf_path` é privado                                           |
 | `store_settings`    | Linha única (`id = 1`): kit e e-mail de suporte                          |
-| `orders`            | Pedido com preço congelado. `approved_at` preenchido = já foi pago um dia |
+| `orders`            | Pedido com subtotal, desconto, cupom e total congelados. `approved_at` preenchido = já foi pago um dia |
 | `order_items`       | E-books que o pedido libera                                              |
 | `purchases`         | E-book da cliente e estado da entrega. Único por cliente + e-book        |
+| `ebook_reviews`     | Uma avaliação moderada por compra                                        |
+| `coupons`           | Cupons ativos, validade, limite e usos aprovados                         |
+| `coupon_uses`       | Reserva por pedido (60 min) e confirmação após pagamento                 |
 | `delivery_attempts` | Cada envio; `kind = resend` conta no limite diário                       |
 | `download_links`    | Hash do link de download e contagem                                      |
 

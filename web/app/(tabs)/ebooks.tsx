@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { BookCard } from "@/components/site/BookCard";
 import { BuyButton } from "@/components/site/BuyButton";
 import { EbookCover } from "@/components/site/EbookCover";
@@ -52,7 +52,7 @@ const reviews = [
 
 export default function StoreScreen() {
   const catalog = useCatalog();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const positions = useRef({ catalogo: 0, kit: 0 });
   const [filter, setFilter] = useState<Filter>("Todos");
   const [query, setQuery] = useState("");
@@ -74,7 +74,7 @@ export default function StoreScreen() {
   if (catalog.isPending) return <Loading />;
   if (catalog.isError) return <ErrorState onRetry={() => catalog.refetch()} />;
   const { settings } = catalog.data;
-  if (ebooks.length === 0) return <Message title="Novos e-books em breve" text="Volte em alguns dias para conferir o catálogo." />;
+  if (ebooks.length === 0) return <Message image="mealprep" title="Novos e-books em breve" text="Volte em alguns dias para conferir o catálogo." />;
 
   const scrollTo = (key: keyof typeof positions.current) =>
     scrollRef.current?.scrollTo({ y: Math.max(0, positions.current[key] - 12), animated: true });
@@ -135,8 +135,11 @@ export default function StoreScreen() {
       <View style={[styles.px, { marginTop: 48 }]}>
         <SectionTitle eyebrow="Categorias" title="Explore por tema" />
         <View style={{ marginTop: 20, flexDirection: "row", flexWrap: "wrap", gap: tiles.gap }}>
-          {settings.bundleActive && (
-            <Pressable onPress={() => scrollTo("kit")} accessibilityRole="button" style={[styles.bundleTile, { width: tiles.itemWidth * 2 + tiles.gap }]}>
+          {settings.bundleAvailable && (
+            <Pressable
+              onPress={() => scrollTo("kit")}
+              accessibilityRole="button"
+              accessibilityLabel={`${settings.bundleTitle}: ${ebooks.length} e-books por ${formatPrice(settings.bundlePrice)}`} style={[styles.bundleTile, { width: tiles.itemWidth * 2 + tiles.gap }]}>
               <View style={styles.bundleIcon}>
                 <Package size={28} color={colors.primaryForeground} />
               </View>
@@ -152,7 +155,7 @@ export default function StoreScreen() {
             <CategoryTile key={c} width={tiles.itemWidth} icon={CATEGORY_ICON[c] ?? BookOpen} title={c} count={countOf(c)} onPress={() => goToCatalog(c, "")} />
           ))}
           <CategoryTile width={tiles.itemWidth} icon={BadgePercent} title="Em promoção" count={onSale} onPress={() => goToCatalog("Promoção", "")} />
-          {!settings.bundleActive && (
+          {!settings.bundleAvailable && (
             <CategoryTile width={tiles.itemWidth} icon={BookOpen} title="Todos os e-books" count={ebooks.length} onPress={() => goToCatalog("Todos", "")} />
           )}
         </View>
@@ -253,12 +256,12 @@ export default function StoreScreen() {
       </View>
 
       {/* Kit completo */}
-      {settings.bundleActive && (
+      {settings.bundleAvailable && (
         <View style={[styles.px, { marginTop: 48 }]} onLayout={(e) => (positions.current.kit = e.nativeEvent.layout.y)}>
           <View style={styles.kit}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Sparkles size={16} color={colors.primary} />
-              <T size={12} weight="semibold" color={colors.primary} style={{ letterSpacing: 2.2, textTransform: "uppercase" }}>
+              <Sparkles size={16} color={colors.primaryOnDark} />
+              <T size={12} weight="semibold" color={colors.primaryOnDark} style={{ letterSpacing: 2.2, textTransform: "uppercase" }}>
                 Oferta especial
               </T>
             </View>
@@ -314,7 +317,11 @@ function SectionTitle({ eyebrow, title, action, onAction }: { eyebrow: string; t
 
 function CategoryTile({ icon: Icon, title, count, onPress, width }: { icon: LucideIcon; title: string; count: number; onPress: () => void; width: number }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.tile, { width }, pressed && { opacity: 0.9 }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${count} ${count === 1 ? "e-book" : "e-books"}`}
+      style={({ pressed }) => [styles.tile, { width }, pressed && { opacity: 0.9 }]}>
       <View style={styles.tileIcon}>
         <Icon size={20} color={colors.highlight} />
       </View>
@@ -336,13 +343,13 @@ function FloatingCovers({ ebooks }: { ebooks: Ebook[] }) {
   const open = (e: Ebook) => router.push({ pathname: "/ebooks/[slug]", params: { slug: e.slug } });
   return (
     <View style={{ marginTop: 36, height: 250, flexDirection: "row", alignItems: "flex-end", justifyContent: "center" }}>
-      <Pressable onPress={() => open(pick(1))} style={{ width: 112, marginRight: -24, marginBottom: 16, transform: [{ rotate: "-6deg" }], zIndex: 0 }}>
+      <Pressable onPress={() => open(pick(1))} accessibilityRole="link" accessibilityLabel={pick(1).title} style={{ width: 112, marginRight: -24, marginBottom: 16, transform: [{ rotate: "-6deg" }], zIndex: 0 }}>
         <EbookCover ebook={pick(1)} compact priority />
       </Pressable>
-      <Pressable onPress={() => open(pick(0))} style={{ width: 160, zIndex: 10 }}>
+      <Pressable onPress={() => open(pick(0))} accessibilityRole="link" accessibilityLabel={pick(0).title} style={{ width: 160, zIndex: 10 }}>
         <EbookCover ebook={pick(0)} priority glow />
       </Pressable>
-      <Pressable onPress={() => open(pick(2))} style={{ width: 112, marginLeft: -24, marginBottom: 16, transform: [{ rotate: "6deg" }], zIndex: 0 }}>
+      <Pressable onPress={() => open(pick(2))} accessibilityRole="link" accessibilityLabel={pick(2).title} style={{ width: 112, marginLeft: -24, marginBottom: 16, transform: [{ rotate: "6deg" }], zIndex: 0 }}>
         <EbookCover ebook={pick(2)} compact priority />
       </Pressable>
     </View>
@@ -352,7 +359,7 @@ function FloatingCovers({ ebooks }: { ebooks: Ebook[] }) {
 const styles = StyleSheet.create({
   px: { paddingHorizontal: 20 },
   searchBar: { marginTop: 24, width: "100%", maxWidth: 640, flexDirection: "row", alignItems: "center", gap: 4, borderRadius: radius.full, backgroundColor: colors.card, padding: 6, ...shadow.soft },
-  searchInput: { flex: 1, height: 40, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 14, color: colors.foreground },
+  searchInput: { flex: 1, minHeight: 44, paddingHorizontal: 14, fontFamily: fonts.regular, fontSize: 14, color: colors.foreground },
   trust: { marginTop: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: withAlpha(colors.border, 0.7), backgroundColor: withAlpha(colors.card, 0.6), paddingVertical: 24 },
   bundleTile: { alignItems: "center", justifyContent: "center", gap: 10, borderRadius: radius.xxl, backgroundColor: colors.secondary, padding: 24 },
   bundleIcon: { width: 56, height: 56, borderRadius: radius.xxl, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
