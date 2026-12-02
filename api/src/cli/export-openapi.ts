@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { createApp } from '../app.js'
+import { createApp } from '../create-app.js'
 import { buildOpenApi } from '../docs/swagger.js'
 
 const app = await createApp({ logger: ['error', 'warn'] })

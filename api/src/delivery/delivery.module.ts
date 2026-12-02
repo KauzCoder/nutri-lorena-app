@@ -53,12 +53,16 @@ export class DeliveryController {
   @ApiOkResponse({ description: 'Arquivo PDF.' })
   async download(@Param('token') token: string, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'private, no-store')
-    const file = await this.delivery.openDownload(token)
-    if (!file) {
+    const result = await this.delivery.openDownload(token)
+    if (!result) {
       response.status(404).type('html')
       return htmlPage('Link indisponível', '<p>Este link é inválido ou já venceu. Peça um novo em Minhas compras, no aplicativo.</p>')
     }
-    return new StreamableFile(file.stream, { type: 'application/pdf', length: file.size, disposition: `attachment; filename="${file.filename}"` })
+    if ('redirect' in result) {
+      response.redirect(302, result.redirect)
+      return
+    }
+    return new StreamableFile(result.file.stream as never, { type: 'application/pdf', length: result.file.size, disposition: `attachment; filename="${result.filename}"` })
   }
 }
 

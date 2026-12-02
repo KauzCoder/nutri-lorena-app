@@ -98,7 +98,10 @@ export class DeliveryService {
     return { ok: true }
   }
 
-  /** `null` = link inválido, vencido ou de compra reembolsada. */
+  /**
+   * `null` = link inválido, vencido ou de compra reembolsada. No disco devolve o arquivo; no
+   * Supabase Storage, um endereço temporário para redirecionar (o PDF não passa pela API).
+   */
   async openDownload(rawToken: string) {
     const link = await this.prisma.downloadLink.findUnique({
       where: { tokenHash: sha256(rawToken) },
@@ -106,10 +109,19 @@ export class DeliveryService {
     })
     if (!link || link.expiresAt <= new Date() || link.purchase.revokedAt) return null
     const { pdfPath, slug } = link.purchase.ebook
-    const file = pdfPath ? await this.storage.openPdf(pdfPath) : null
-    if (!file) return null
+    if (!pdfPath) return null
+    const filename = `${slug}.pdf`
+    let result: { redirect: string } | { file: { stream: NodeJS.ReadableStream; size: number }; filename: string } | null = null
+    if (this.storage.remote) {
+      const url = await this.storage.pdfDownloadUrl(pdfPath, filename)
+      result = url ? { redirect: url } : null
+    } else {
+      const file = await this.storage.openPdf(pdfPath)
+      result = file ? { file, filename } : null
+    }
+    if (!result) return null
     await this.prisma.downloadLink.update({ where: { id: link.id }, data: { downloads: { increment: 1 } } })
-    return { ...file, filename: `${slug}.pdf` }
+    return result
   }
 
   async list(query: AdminPurchasesQuery): Promise<AdminPurchasesDto> {

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common'
+import { runInBackground } from '../common/background.js'
 import { randomToken, sha256 } from '../common/crypto.js'
 import { DAY, fromNow, MINUTE } from '../common/time.js'
 import { Env } from '../config/env.js'
@@ -339,6 +340,6 @@ export class AuthService {
   }
 
   private inBackground(task: () => Promise<void>) {
-    task().catch((error) => this.log.error(error instanceof Error ? error.stack : String(error)))
+    runInBackground(task().catch((error) => this.log.error(error instanceof Error ? error.stack : String(error))))
   }
 }

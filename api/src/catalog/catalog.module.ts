@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, Patch, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { ApiBody, ApiConflictResponse, ApiConsumes, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { ApiBody, ApiConflictResponse, ApiConsumes, ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger'
+import { IsString, Matches } from 'class-validator'
 import { Public, Roles } from '../auth/decorators.js'
 import { uuidParam } from '../common/validation.js'
 import { PrismaService } from '../prisma/prisma.module.js'
@@ -9,6 +10,18 @@ import { isBundleAvailable } from './availability.js'
 import { AdminEbookDto, CatalogDto, CreateEbookInput, StoreSettingsDto, toAdminEbookDto, toEbookDto, toSettingsDto, UpdateEbookInput, UpdateSettingsInput } from './catalog.dto.js'
 
 const MAX_PDF = 60 * 1024 * 1024
+
+class PdfUploadDto {
+  @ApiProperty({ example: 'pdf/6f0c….pdf', description: 'Envie de volta em /pdf/confirm.' }) path: string
+  @ApiProperty({ description: 'Endereço para o PUT do arquivo (Content-Type: application/pdf). Vale por pouco tempo.' }) uploadUrl: string
+}
+
+class ConfirmPdfInput {
+  @ApiProperty({ example: 'pdf/6f0c….pdf' })
+  @IsString()
+  @Matches(/^pdf\/[0-9a-f-]{36}\.pdf$/i, { message: 'Caminho de PDF inválido.' })
+  path: string
+}
 const ORDER = [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }]
 
 @Injectable()
@@ -66,6 +79,21 @@ export class CatalogService {
     const pdfPath = await this.storage.savePdf(file)
     const updated = await this.prisma.ebook.update({ where: { id }, data: { pdfPath } })
     if (previous) await this.storage.removePdf(previous)
+    return toAdminEbookDto(updated)
+  }
+
+  /** Prepara o envio direto ao Supabase Storage (PDFs acima do limite de corpo da Vercel). */
+  async createPdfUpload(id: string) {
+    await this.find(id)
+    return this.storage.createPdfUpload()
+  }
+
+  /** Liga ao e-book o PDF enviado direto ao Storage, depois de conferir que existe e é PDF. */
+  async confirmPdfUpload(id: string, path: string) {
+    const previous = (await this.find(id)).pdfPath
+    if (!(await this.storage.isStoredPdf(path))) throw new BadRequestException('O PDF não foi encontrado no armazenamento ou não é um PDF válido.')
+    const updated = await this.prisma.ebook.update({ where: { id }, data: { pdfPath: path } })
+    if (previous && previous !== path) await this.storage.removePdf(previous)
     return toAdminEbookDto(updated)
   }
 
@@ -133,6 +161,24 @@ export class AdminCatalogController {
   uploadPdf(@Param('id', uuidParam()) id: string, @UploadedFile() file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('Envie o arquivo no campo "file".')
     return this.catalog.replacePdf(id, file.buffer)
+  }
+
+  @Post('ebooks/:id/pdf/upload-url')
+  @ApiOperation({
+    summary: 'Preparar envio direto do PDF (Supabase Storage)',
+    description: 'Para PDFs grandes na Vercel (o corpo das requisições lá é limitado a ~4,5 MB). Envie o arquivo com PUT em `uploadUrl` e depois confirme com `path`.',
+  })
+  @ApiCreatedResponse({ type: PdfUploadDto })
+  createPdfUpload(@Param('id', uuidParam()) id: string) {
+    return this.catalog.createPdfUpload(id)
+  }
+
+  @Post('ebooks/:id/pdf/confirm')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Confirmar o PDF enviado direto', description: 'Confere o arquivo e passa a usá-lo no e-book. Quem já comprou baixa a versão nova.' })
+  @ApiOkResponse({ type: AdminEbookDto })
+  confirmPdfUpload(@Param('id', uuidParam()) id: string, @Body() input: ConfirmPdfInput) {
+    return this.catalog.confirmPdfUpload(id, input.path)
   }
 
   @Delete('ebooks/:id')

@@ -1,5 +1,6 @@
 import { BadGatewayException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
 import type { AuthUser } from '../auth/decorators.js'
+import { runInBackground } from '../common/background.js'
 import { skipTake } from '../common/pagination.js'
 import { DAY, fromNow, MINUTE, SECOND } from '../common/time.js'
 import { Env } from '../config/env.js'
@@ -206,7 +207,7 @@ export class OrdersService {
     })
     if (result.underpaid) this.log.error(`Pedido ${orderId}: pagamento aprovado com valor ou moeda diferente do pedido.`)
     // O e-mail sai depois do commit. Se falhar, a tarefa automática tenta de novo.
-    for (const purchaseId of result.released) void this.delivery.deliverAutomatically(purchaseId)
+    for (const purchaseId of result.released) runInBackground(this.delivery.deliverAutomatically(purchaseId))
     return result.order
   }
 
