@@ -1,0 +1,51 @@
+# Blueprint do Render: cria a API (Docker) com disco para PDFs e imagens.
+# Render → New → Blueprint → escolha este repositório. Os valores com "sync: false" são pedidos no painel.
+# Passo a passo: api/docs/deploy-render.md
+services:
+  - type: web
+    name: nutri-lorena-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    # Mesma região do banco no Supabase (aws us-west-2): menos latência.
+    region: oregon
+    # O plano gratuito não tem disco: os PDFs sumiriam a cada deploy ou reinício.
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: storage
+      mountPath: /data/storage
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_DIR
+        value: /data/storage
+      # O Render fica na frente da API como proxy (IP real da cliente nos limites de tentativas).
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: SWAGGER_ENABLED
+        value: "false"
+      - key: APP_SCHEME
+        value: nutrilorena
+      - key: MAIL_FROM
+        value: "Nutri Lorena Mendes <nao-responda@mail.nutrilorenamendes.com.br>"
+      - key: MP_ENVIRONMENT
+        value: test
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # Segredos e endereços: preencher no painel do Render.
+      - key: DATABASE_URL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: WEB_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      - key: MP_WEBHOOK_SECRET
+        sync: false
