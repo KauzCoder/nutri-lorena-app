@@ -89,6 +89,38 @@ test('e-book só vai à venda com PDF válido; catálogo não expõe o arquivo',
   assert.equal((await asAdmin('DELETE', `/admin/ebooks/${ebook.id}`)).status, 204)
 })
 
+test('dois checkouts simultâneos reutilizam o pedido recente; preço ou janela diferentes criam outro', async () => {
+  const user = await api.customer()
+  const ebook = await newEbook()
+  const preferencesBefore = api.mp.preferences.length
+
+  const [first, second] = await Promise.all([
+    checkout(user, { kind: 'ebook', slug: ebook.slug }),
+    checkout(user, { kind: 'ebook', slug: ebook.slug }),
+  ])
+  assert.equal(first.status, 201)
+  assert.equal(second.status, 201)
+  assert.equal(second.body.orderId, first.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 1)
+  assert.equal(api.mp.preferences.length, preferencesBefore + 1)
+
+  await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { price: 59.9 } })
+  const changedPrice = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  assert.equal(changedPrice.status, 201)
+  assert.notEqual(changedPrice.body.orderId, first.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 2)
+
+  await api.prisma.order.update({
+    where: { id: changedPrice.body.orderId },
+    data: { createdAt: new Date(Date.now() - 61 * 60_000) },
+  })
+  const expiredWindow = await checkout(user, { kind: 'ebook', slug: ebook.slug })
+  assert.equal(expiredWindow.status, 201)
+  assert.notEqual(expiredWindow.body.orderId, changedPrice.body.orderId)
+  assert.equal(await api.prisma.order.count({ where: { userId: user.id } }), 3)
+  await asAdmin('PATCH', `/admin/ebooks/${ebook.id}`, { body: { active: false } })
+})
+
 test('mídia: imagem real é servida; SVG e path traversal não', async () => {
   const sent = await asAdmin('POST', '/admin/media', { form: upload(PNG, 'x.png') })
   assert.match(sent.body.path, /^media\/[\w-]+\.png$/)

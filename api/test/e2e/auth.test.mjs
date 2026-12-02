@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { PASSWORD, startApi } from '../helpers.mjs'
+import { GoogleIdentityService } from '../../dist/auth/google-identity.service.js'
 
 let api
 before(async () => (api = await startApi()))
@@ -44,6 +45,40 @@ test('validação em português e campos extras recusados', async () => {
   assert.ok(r.body.message.includes('O campo role não é um campo aceito.'))
   const bad = await fetch(`${api.base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })
   assert.equal(bad.status, 400)
+})
+
+test('login Google rejeita ID token malformado sem criar usuário ou sessão', async () => {
+  const usersBefore = await api.prisma.user.count()
+  const sessionsBefore = await api.prisma.session.count()
+  const result = await api.call('POST', '/auth/google', { body: { idToken: 'not-an-id-token' } })
+  assert.equal(result.status, 401)
+  assert.equal(await api.prisma.user.count(), usersBefore)
+  assert.equal(await api.prisma.session.count(), sessionsBefore)
+})
+
+test('login Google vincula e abre a sessão normal com refresh token', async () => {
+  const email = 'google@teste.com'
+  const existing = await api.prisma.user.create({
+    data: { email, fullName: 'Conta existente', passwordHash: 'hash-existente' },
+  })
+  const google = api.app.get(GoogleIdentityService)
+  const originalVerify = google.verify
+  google.verify = async (idToken) => {
+    assert.equal(idToken, 'verified-google-token')
+    return { email, fullName: 'Nome do Google' }
+  }
+
+  try {
+    const result = await api.call('POST', '/auth/google', { body: { idToken: 'verified-google-token' } })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.user.id, existing.id)
+    assert.equal(result.body.user.fullName, 'Conta existente')
+    assert.equal((await api.prisma.user.findUniqueOrThrow({ where: { id: existing.id } })).emailVerifiedAt instanceof Date, true)
+    assert.equal((await me(result.body.accessToken)).status, 200)
+    assert.equal((await refresh(result.body.refreshToken)).status, 200)
+  } finally {
+    google.verify = originalVerify
+  }
 })
 
 test('rotação do refresh token e detecção de reuso', async () => {

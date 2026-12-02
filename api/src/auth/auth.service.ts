@@ -10,6 +10,7 @@ import type { ChangePasswordInput, LoginInput, RegisterInput, ResetPasswordInput
 import { anonymizedEmailFor } from './privacy.js'
 import { hashPassword, verifyPassword } from './passwords.js'
 import { SessionService, type ClientInfo } from './session.service.js'
+import { GoogleIdentityService } from './google-identity.service.js'
 
 const TOKEN_TTL: Record<UserTokenType, number> = { verify_email: 2 * DAY, reset_password: 60 * MINUTE }
 
@@ -25,6 +26,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly mail: MailService,
     private readonly env: Env,
+    private readonly googleIdentity: GoogleIdentityService,
   ) {}
 
   /** Cria a conta. O login só é liberado depois de confirmar o e-mail. */
@@ -50,6 +52,13 @@ export class AuthService {
     }
     // Só depois de conferir a senha, para não revelar contas a terceiros.
     if (!user.emailVerifiedAt) throw new ForbiddenException('Confirme seu e-mail pelo link que enviamos antes de entrar.')
+    const tokens = await this.sessions.open(user.id, client)
+    return { ...tokens, user: { id: user.id, email: user.email, fullName: user.fullName, role: user.role } }
+  }
+
+  async loginWithGoogle(idToken: string, client: ClientInfo) {
+    const identity = await this.googleIdentity.verify(idToken)
+    const user = await this.findOrCreateGoogleUser(identity)
     const tokens = await this.sessions.open(user.id, client)
     return { ...tokens, user: { id: user.id, email: user.email, fullName: user.fullName, role: user.role } }
   }
@@ -250,6 +259,33 @@ export class AuthService {
       label: 'Confirmar e-mail',
       url: `${this.env.PUBLIC_URL}/conta/confirmar?token=${token}`,
     })
+  }
+
+  private async findOrCreateGoogleUser(identity: { email: string; fullName: string }) {
+    const existing = await this.prisma.user.findUnique({ where: { email: identity.email } })
+    if (existing) {
+      return existing.emailVerifiedAt
+        ? existing
+        : this.prisma.user.update({ where: { id: existing.id }, data: { emailVerifiedAt: new Date() } })
+    }
+
+    try {
+      return await this.prisma.user.create({
+        data: {
+          email: identity.email,
+          fullName: identity.fullName,
+          passwordHash: await hashPassword(randomToken()),
+          emailVerifiedAt: new Date(),
+        },
+      })
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error
+      const concurrent = await this.prisma.user.findUnique({ where: { email: identity.email } })
+      if (!concurrent) throw error
+      return concurrent.emailVerifiedAt
+        ? concurrent
+        : this.prisma.user.update({ where: { id: concurrent.id }, data: { emailVerifiedAt: new Date() } })
+    }
   }
 
   private async sendReset(user: User) {

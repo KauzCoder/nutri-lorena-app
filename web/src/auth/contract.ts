@@ -16,4 +16,6 @@ export interface AuthClient {
   signOut(): Promise<void>;
   /** Ausente quando o backend não tem login com Google. */
   signInWithGoogle?(): Promise<void>;
+  /** Login pelo backend com um ID token emitido pelo Google. */
+  signInWithGoogleToken?(idToken: string): Promise<void>;
 }

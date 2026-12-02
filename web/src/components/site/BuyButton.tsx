@@ -1,7 +1,7 @@
 import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { api, errorMessage, NeedsWebError, type CheckoutInput } from "@/api";
 import { useAuth } from "@/lib/auth-context";
 import { openWeb } from "@/lib/web";
@@ -21,8 +21,10 @@ export function BuyButton({ kind, slug, children, ...rest }: Props) {
   const { session } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
+  const inFlight = useRef(false);
 
   async function handlePress() {
+    if (inFlight.current) return;
     if (!session) {
       toast("Entre na sua conta para comprar", {
         description: "Assim seus e-books ficam guardados na sua área do cliente.",
@@ -31,6 +33,7 @@ export function BuyButton({ kind, slug, children, ...rest }: Props) {
       return;
     }
 
+    inFlight.current = true;
     setLoading(true);
     try {
       const input: CheckoutInput = kind === "ebook" ? { kind, slug: slug! } : { kind };
@@ -46,6 +49,7 @@ export function BuyButton({ kind, slug, children, ...rest }: Props) {
         toast.error(errorMessage(e, "Não foi possível iniciar o pagamento. Tente novamente."));
       }
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   }

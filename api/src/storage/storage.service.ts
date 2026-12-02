@@ -1,77 +1,114 @@
-import { BadRequestException, Global, Injectable, Module, type OnModuleInit } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises'
-import { extname, join, resolve, sep } from 'node:path'
+import { mkdir, stat, unlink, writeFile } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { BadRequestException, Global, Injectable, Module } from '@nestjs/common'
 import { Env } from '../config/env.js'
 
-const IMAGE_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
+const PDF_PATH = new RegExp(`^pdf/${UUID}\\.pdf$`, 'i')
+const IMAGE_PATH = new RegExp(`^media/${UUID}\\.(?:jpg|png|webp)$`, 'i')
 
-/** Reconhece o formato pelos primeiros bytes, sem confiar no nome ou tipo informado. */
-function imageExtension(file: Buffer) {
-  if (file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return '.jpg'
-  if (file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return '.png'
-  if (file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 8, 12) === 'WEBP') return '.webp'
-  return null
+const IMAGE_TYPES = {
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+} as const
+
+type StoredFile = {
+  stream: ReturnType<typeof createReadStream>
+  size: number
+  type: string
 }
 
-/** Arquivos em disco: `media/` é público (imagens), `pdf/` é privado (só por link de download). */
 @Injectable()
-export class StorageService implements OnModuleInit {
-  private readonly mediaDir: string
-  private readonly pdfDir: string
+export class StorageService {
+  private readonly root: string
 
   constructor(env: Env) {
-    this.mediaDir = resolve(env.STORAGE_DIR, 'media')
-    this.pdfDir = resolve(env.STORAGE_DIR, 'pdf')
+    this.root = resolve(env.STORAGE_DIR)
   }
 
-  async onModuleInit() {
-    await mkdir(this.mediaDir, { recursive: true })
-    await mkdir(this.pdfDir, { recursive: true })
+  async savePdf(file: Buffer): Promise<string> {
+    if (file.length < 5 || file.toString('ascii', 0, 5) !== '%PDF-') {
+      throw new BadRequestException('Envie um arquivo PDF válido.')
+    }
+
+    const path = `pdf/${randomUUID()}.pdf`
+    await this.save(path, file)
+    return path
   }
 
-  async saveImage(file: Buffer) {
-    const extension = imageExtension(file)
-    if (!extension) throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP.')
-    const name = `${randomUUID()}${extension}`
-    await writeFile(join(this.mediaDir, name), file, { flag: 'wx' })
-    return `media/${name}`
+  async removePdf(path: string): Promise<void> {
+    const filePath = this.resolvePath(path, 'pdf')
+    if (!filePath) throw new Error('Caminho de PDF inválido no armazenamento.')
+    try {
+      await unlink(filePath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
   }
 
-  async savePdf(file: Buffer) {
-    if (file.toString('latin1', 0, 5) !== '%PDF-') throw new BadRequestException('Envie um arquivo PDF.')
-    const name = `${randomUUID()}.pdf`
-    await writeFile(join(this.pdfDir, name), file, { flag: 'wx' })
-    return name
+  openPdf(path: string): Promise<StoredFile | null> {
+    const filePath = this.resolvePath(path, 'pdf')
+    return filePath ? this.open(filePath, 'application/pdf') : Promise.resolve(null)
   }
 
-  async removePdf(name: string) {
-    const path = this.inside(this.pdfDir, name)
-    if (path) await rm(path, { force: true })
+  async saveImage(file: Buffer): Promise<string> {
+    const extension = this.detectImage(file)
+    if (!extension) throw new BadRequestException('Envie uma imagem JPG, PNG ou WebP válida.')
+
+    const path = `media/${randomUUID()}.${extension}`
+    await this.save(path, file)
+    return path
   }
 
-  async openImage(path: string) {
-    const type = IMAGE_TYPES[extname(path).toLowerCase()]
-    const file = type ? await this.open(this.mediaDir, path) : null
-    return file && { ...file, type }
+  openImage(path: string): Promise<StoredFile | null> {
+    const filePath = this.resolvePath(path, 'media')
+    if (!filePath) return Promise.resolve(null)
+
+    const normalizedPath = path.toLowerCase()
+    const type = normalizedPath.endsWith('.png')
+      ? IMAGE_TYPES.png
+      : normalizedPath.endsWith('.webp')
+        ? IMAGE_TYPES.webp
+        : IMAGE_TYPES.jpg
+    return this.open(filePath, type)
   }
 
-  openPdf(name: string) {
-    return this.open(this.pdfDir, name)
+  private async save(path: string, contents: Buffer): Promise<void> {
+    const filePath = resolve(this.root, ...path.split('/'))
+    await mkdir(resolve(filePath, '..'), { recursive: true })
+    await writeFile(filePath, contents, { flag: 'wx' })
   }
 
-  private async open(root: string, name: string) {
-    const path = this.inside(root, name)
-    const info = path ? await stat(path).catch(() => null) : null
-    return path && info?.isFile() ? { stream: createReadStream(path), size: info.size } : null
+  private async open(filePath: string, type: string): Promise<StoredFile | null> {
+    let details
+    try {
+      details = await stat(filePath)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ENOTDIR') return null
+      throw error
+    }
+    if (!details.isFile()) return null
+    return { stream: createReadStream(filePath), size: details.size, type }
   }
 
-  /** Impede sair da pasta ("../"). */
-  private inside(root: string, name: string) {
-    if (name.includes('\0')) return null
-    const path = resolve(root, name)
-    return path.startsWith(root + sep) ? path : null
+  private resolvePath(path: string, area: 'pdf' | 'media'): string | null {
+    if (!(area === 'pdf' ? PDF_PATH : IMAGE_PATH).test(path)) return null
+
+    const filePath = resolve(this.root, ...path.split('/'))
+    const fromRoot = relative(this.root, filePath)
+    if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) return null
+    return filePath
+  }
+
+  private detectImage(file: Buffer): keyof typeof IMAGE_TYPES | null {
+    if (file.length >= 8 && file.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return 'png'
+    if (file.length >= 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff) return 'jpg'
+    if (file.length >= 12 && file.toString('ascii', 0, 4) === 'RIFF' && file.toString('ascii', 8, 12) === 'WEBP') return 'webp'
+    return null
   }
 }
 

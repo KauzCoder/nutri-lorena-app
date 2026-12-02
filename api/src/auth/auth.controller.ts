@@ -6,7 +6,7 @@ import { MINUTE } from '../common/time.js'
 import { uuidParam } from '../common/validation.js'
 import { AuthService } from './auth.service.js'
 import { Authenticated, CurrentUser, Public, type AuthUser } from './decorators.js'
-import { ChangePasswordInput, DeleteAccountInput, EmailInput, LoginDto, LoginInput, MessageDto, RefreshInput, RegisterInput, ResetPasswordInput, SessionDto, TokenInput, TokenPairDto, UserDto } from './dto.js'
+import { ChangePasswordInput, DeleteAccountInput, EmailInput, GoogleLoginInput, LoginDto, LoginInput, MessageDto, RefreshInput, RegisterInput, ResetPasswordInput, SessionDto, TokenInput, TokenPairDto, UserDto } from './dto.js'
 import { SessionService } from './session.service.js'
 
 const Sensitive = () => Throttle({ default: { limit: 10, ttl: MINUTE } })
@@ -40,6 +40,17 @@ export class AuthController {
   @ApiForbiddenResponse({ description: 'E-mail ainda não confirmado.' })
   login(@Body() input: LoginInput, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
     return this.auth.login(input, { ip, userAgent })
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  @Public()
+  @Sensitive()
+  @ApiOperation({ summary: 'Entrar com Google', description: 'Valida o ID token do Google e abre uma sessão normal da API.' })
+  @ApiOkResponse({ type: LoginDto })
+  @ApiUnauthorizedResponse({ description: 'Token inválido ou e-mail não confirmado pelo Google.' })
+  loginWithGoogle(@Body() input: GoogleLoginInput, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.auth.loginWithGoogle(input.idToken, { ip, userAgent })
   }
 
   @Post('refresh')

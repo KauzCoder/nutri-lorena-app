@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError, errorMessage } from "@/api";
 import { auth } from "@/auth";
+import { GoogleLoginButton } from "@/auth/GoogleLoginButton";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
@@ -78,6 +79,11 @@ export default function AuthScreen() {
   }
 
   const resend = () => run(async () => toast.success(await auth.resendConfirmation(email.trim())), "Não foi possível enviar o e-mail agora.");
+  const showGoogle = env.googleAuth && (
+    env.apiMode === "nest"
+      ? Boolean(auth.signInWithGoogleToken && env.googleWebClientId && env.googleIosClientId && env.googleAndroidClientId)
+      : Boolean(auth.signInWithGoogle)
+  );
 
   async function google() {
     setBusy(true);
@@ -104,11 +110,15 @@ export default function AuthScreen() {
         </View>
 
         <View style={styles.card}>
-          {env.googleAuth && auth.signInWithGoogle && (
+          {showGoogle && (
             <>
-              <Button variant="pill" size="lg" disabled={busy} onPress={google}>
-                Continuar com Google
-              </Button>
+              {env.apiMode === "nest" ? (
+                <GoogleLoginButton disabled={busy} onBusyChange={setBusy} />
+              ) : (
+                <Button variant="pill" size="lg" disabled={busy} onPress={google}>
+                  Continuar com Google
+                </Button>
+              )}
               <View style={styles.divider}>
                 <View style={styles.line} />
                 <T size={12} color={colors.mutedForeground}>

@@ -20,6 +20,11 @@ export const apiAuth: AuthClient = {
     await session.start(tokens, user);
   },
 
+  async signInWithGoogleToken(idToken) {
+    const { user, ...tokens } = await request<TokenPair & { user: SessionUser }>("POST", "/auth/google", { body: { idToken } });
+    await session.start(tokens, user);
+  },
+
   async signUp({ email, password, name }) {
     return (await request<{ message: string }>("POST", "/auth/register", { body: { email, password, fullName: name } })).message;
   },

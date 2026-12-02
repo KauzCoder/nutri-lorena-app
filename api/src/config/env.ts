@@ -35,6 +35,8 @@ const schema = z
     /** Tolerância para o app que perdeu a resposta da renovação ou renovou duas vezes ao mesmo tempo. */
     REFRESH_REUSE_GRACE_SECONDS: int(10, 0),
     SESSION_MAX_DAYS: int(180),
+    /** Client IDs autorizados a enviar ID tokens do Google, separados por vírgula. */
+    GOOGLE_OAUTH_CLIENT_IDS: optional(z.string()),
 
     SMTP_HOST: optional(z.string()),
     SMTP_PORT: int(587),

@@ -52,4 +52,4 @@ então nesse modo o app abre a página correspondente do site. O painel admin ta
 
 ## Login com Google
 
-Só existe no modo `supabase` (`EXPO_PUBLIC_GOOGLE_AUTH=1`, com o redirect `nutrilorena://auth` liberado no Supabase).
+No modo `nest`, configure `EXPO_PUBLIC_GOOGLE_AUTH=1` e os client IDs de web, iOS e Android no `.env` do app; a API precisa permitir esses mesmos IDs em `GOOGLE_OAUTH_CLIENT_IDS`. O servidor verifica o token e cria a sessão normal da API, sem depender do Supabase. No modo `supabase`, o fluxo Google existente continua sendo controlado pelo Supabase.
